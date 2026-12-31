@@ -519,6 +519,52 @@ namespace Squeak
 
     // ---------------------------------------------------------------- the app
 
+    // The right click menu, in the same light or dark colours as the panel.
+    sealed class MenuColours : ProfessionalColorTable
+    {
+        readonly Color back, hover, line;
+
+        public MenuColours(bool dark)
+        {
+            back = dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.FromArgb(0xF9, 0xF9, 0xF9);
+            hover = dark ? Color.FromArgb(0x3D, 0x3D, 0x3D) : Color.FromArgb(0xE9, 0xE9, 0xE9);
+            line = dark ? Color.FromArgb(0x48, 0x48, 0x48) : Color.FromArgb(0xDC, 0xDC, 0xDC);
+        }
+
+        public override Color ToolStripDropDownBackground { get { return back; } }
+        public override Color ImageMarginGradientBegin { get { return back; } }
+        public override Color ImageMarginGradientMiddle { get { return back; } }
+        public override Color ImageMarginGradientEnd { get { return back; } }
+        public override Color MenuItemSelected { get { return hover; } }
+        public override Color MenuItemBorder { get { return hover; } }
+        public override Color MenuBorder { get { return line; } }
+        public override Color SeparatorDark { get { return line; } }
+        public override Color SeparatorLight { get { return back; } }
+    }
+
+    sealed class MenuLook : ToolStripProfessionalRenderer
+    {
+        readonly Color ink;
+
+        public MenuLook(bool dark) : base(new MenuColours(dark))
+        {
+            ink = dark ? Color.White : Color.FromArgb(0x1B, 0x1B, 0x1B);
+            RoundedEdges = false;
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = ink; base.OnRenderItemText(e); }
+
+        // A plain tick, drawn to match the text.
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            Rectangle r = e.ImageRectangle;
+            float x = r.X + r.Width / 2f, y = r.Y + r.Height / 2f, u = r.Height / 16f;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (Pen pen = new Pen(ink, 1.6f * u))
+                e.Graphics.DrawLines(pen, new PointF[] { new PointF(x - 4 * u, y), new PointF(x - u, y + 3 * u), new PointF(x + 5 * u, y - 4 * u) });
+        }
+    }
+
     // Decides when to warn, so each low spell gives one warning and not dozens.
     sealed class LowWarning
     {
@@ -675,6 +721,7 @@ namespace Squeak
         ContextMenuStrip BuildMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Font = SystemFonts.MessageBoxFont;
             ToolStripMenuItem warn = new ToolStripMenuItem("Warn me when it's low");
             ToolStripMenuItem login = new ToolStripMenuItem("Start at login");
             menu.Items.Add("Check now", null, delegate { Check(); });
@@ -684,9 +731,11 @@ namespace Squeak
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Copy details for a bug report", null, delegate { CopyDetails(); });
             menu.Items.Add("Exit", null, delegate { tray.Visible = false; Application.Exit(); });
+            foreach (ToolStripItem item in menu.Items)
+                if (item is ToolStripMenuItem) item.Padding = new Padding(0, 3, 0, 3);
             warn.Click += delegate { Settings.WarnWhenLow = !Settings.WarnWhenLow; };
             login.Click += delegate { Settings.StartAtLogin = !Settings.StartAtLogin; };
-            menu.Opening += delegate { warn.Checked = Settings.WarnWhenLow; login.Checked = Settings.StartAtLogin; };
+            menu.Opening += delegate { menu.Renderer = new MenuLook(Settings.DarkApps); warn.Checked = Settings.WarnWhenLow; login.Checked = Settings.StartAtLogin; };
             return menu;
         }
 
