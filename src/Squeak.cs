@@ -319,7 +319,10 @@ namespace Squeak
 
     static class Look
     {
-        public const int LowAt = 20, MiddleAt = 40;
+        public const int NormalLowAt = 20, MiddleAt = 40;
+
+        // Red starts where the warning is set. With no warning it starts at 20%.
+        public static int LowAt = NormalLowAt;
 
         static readonly Color Green = Color.FromArgb(0x16, 0x8A, 0x3E);
         static readonly Color Amber = Color.FromArgb(0xFF, 0xB9, 0x00);
@@ -554,6 +557,8 @@ namespace Squeak
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = ink; base.OnRenderItemText(e); }
 
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = ink; base.OnRenderArrow(e); }
+
         // A plain tick, drawn to match the text.
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
         {
@@ -603,10 +608,17 @@ namespace Squeak
             set { Registry.SetValue(Key, "LastSeen", value.ToString("o", CultureInfo.InvariantCulture)); }
         }
 
-        public static bool WarnWhenLow
+        public static readonly int[] WarnLevels = { 10, 15, 20, 30, 0 };
+
+        // The level that gives a warning, or 0 for never.
+        public static int WarnAt
         {
-            get { object v = Registry.GetValue(Key, "WarnWhenLow", 1); return !(v is int) || (int)v != 0; }
-            set { Registry.SetValue(Key, "WarnWhenLow", value ? 1 : 0, RegistryValueKind.DWord); }
+            get
+            {
+                object v = Registry.GetValue(Key, "WarnAt", Look.NormalLowAt);
+                return v is int && Array.IndexOf(WarnLevels, (int)v) >= 0 ? (int)v : Look.NormalLowAt;
+            }
+            set { Registry.SetValue(Key, "WarnAt", value, RegistryValueKind.DWord); }
         }
 
         public static bool StartAtLogin
@@ -667,6 +679,7 @@ namespace Squeak
 
             // Show the last known number straight away. The real one replaces
             // it a moment later.
+            UseWarnLevel();
             lastSeen = Settings.LastSeen;
             shown = new Reading(MouseState.Unknown, Settings.LastPercent, null, lastSeen);
 
@@ -722,7 +735,14 @@ namespace Squeak
         {
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Font = SystemFonts.MessageBoxFont;
-            ToolStripMenuItem warn = new ToolStripMenuItem("Warn me when it's low");
+            ToolStripMenuItem warn = new ToolStripMenuItem("Warn me at");
+            foreach (int level in Settings.WarnLevels)
+            {
+                int chosen = level;
+                ToolStripItem item = warn.DropDownItems.Add(level == 0 ? "Never" : level + "%");
+                item.Tag = level;
+                item.Click += delegate { Settings.WarnAt = chosen; UseWarnLevel(); UpdateTray(); Invalidate(); };
+            }
             ToolStripMenuItem login = new ToolStripMenuItem("Start at login");
             menu.Items.Add("Check now", null, delegate { Check(); });
             menu.Items.Add(new ToolStripSeparator());
@@ -733,11 +753,16 @@ namespace Squeak
             menu.Items.Add("Exit", null, delegate { tray.Visible = false; Application.Exit(); });
             foreach (ToolStripItem item in menu.Items)
                 if (item is ToolStripMenuItem) item.Padding = new Padding(0, 3, 0, 3);
-            warn.Click += delegate { Settings.WarnWhenLow = !Settings.WarnWhenLow; };
             login.Click += delegate { Settings.StartAtLogin = !Settings.StartAtLogin; };
-            menu.Opening += delegate { menu.Renderer = new MenuLook(Settings.DarkApps); warn.Checked = Settings.WarnWhenLow; login.Checked = Settings.StartAtLogin; };
+            menu.Opening += delegate { menu.Renderer = new MenuLook(Settings.DarkApps); login.Checked = Settings.StartAtLogin; };
+            warn.DropDownOpening += delegate
+            {
+                foreach (ToolStripMenuItem item in warn.DropDownItems) item.Checked = (int)item.Tag == Settings.WarnAt;
+            };
             return menu;
         }
+
+        static void UseWarnLevel() { Look.LowAt = Settings.WarnAt == 0 ? Look.NormalLowAt : Settings.WarnAt; }
 
         // ---- checking the mouse
 
@@ -780,7 +805,7 @@ namespace Squeak
             UpdateTray();
             Invalidate();
 
-            if (lowWarning.ShouldWarn(r) && Settings.WarnWhenLow)
+            if (lowWarning.ShouldWarn(r) && Settings.WarnAt > 0)
                 tray.ShowBalloonTip(10000, "Mouse battery at " + r.Percent + "%", r.TakesBatteries ? "Change it when you get a chance." : "Plug it in when you get a chance.", ToolTipIcon.Warning);
 
             if (checkAgain) { checkAgain = false; Check(); }

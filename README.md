@@ -25,7 +25,7 @@ The number sits inside a little mouse, and the colour tells you when to plug it 
 | Blue | Charging |
 | Grey | No reading, or no mouse found |
 
-It updates when you plug the cable in or out, and every 30 seconds the rest of the time. If the mouse is asleep it keeps the last number. It gives one warning when the battery gets to 20%.
+It updates when you plug the cable in or out, and every 30 seconds the rest of the time. If the mouse is asleep it keeps the last number. It gives one warning when the battery gets to 20%. Right click the icon and use **Warn me at** to pick 10%, 15%, 20%, 30% or never. The red colour follows the level you pick.
 
 ## Which mice work
 
