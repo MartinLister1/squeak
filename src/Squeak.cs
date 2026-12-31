@@ -954,7 +954,8 @@ namespace Squeak
         void ShowPanel()
         {
             Check();
-            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            // On the screen in use, which may not be the main one.
+            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
             int gap = (int)(12 * scale);
             Location = new Point(area.Right - Width - gap, area.Bottom - Height - gap);
             Show();
