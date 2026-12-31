@@ -14,9 +14,14 @@ jobs:
       - name: Validate
         shell: pwsh
         run: |
-          winget --version
-          winget validate --manifest winget
-          if ($LASTEXITCODE -ne 0) { throw "winget validate failed with $LASTEXITCODE" }
+          $version = winget --version
+          $out = winget validate --manifest winget 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0) {
+            "::error title=winget validate $version ($code)::" + ($out.Trim() -replace "`r?`n", '%0A')
+            exit 1
+          }
       - name: Install
         shell: pwsh
         run: |
