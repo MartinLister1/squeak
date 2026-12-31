@@ -557,6 +557,8 @@ namespace Squeak
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = ink; base.OnRenderItemText(e); }
 
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = ink; base.OnRenderArrow(e); }
+
         // A plain tick, drawn to match the text.
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
         {
