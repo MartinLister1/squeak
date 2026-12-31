@@ -328,8 +328,8 @@ namespace Squeak
         static readonly Color Amber = Color.FromArgb(0xFF, 0xB9, 0x00);
         static readonly Color Red = Color.FromArgb(0xD1, 0x34, 0x38);
         static readonly Color Blue = Color.FromArgb(0x00, 0x78, 0xD4);
-        static readonly Color Yellow = Color.FromArgb(0xFF, 0xD8, 0x1F);   // the lightning bolt
-        static readonly Color Gold = Color.FromArgb(0xE5, 0xA5, 0x00);     // the same on a light background
+        static readonly Color Yellow = Color.FromArgb(0xFF, 0xE7, 0x8A);   // the lightning bolt, kept soft
+        static readonly Color Gold = Color.FromArgb(0xD9, 0xA0, 0x1E);     // the same on a light background
         static readonly Color Grey = Color.FromArgb(0x6B, 0x6B, 0x6B);
 
         public static Color Fill(MouseState state, int percent)
@@ -454,14 +454,14 @@ namespace Squeak
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             // On the cable, a bolt takes the place of the gap between the buttons.
-            // The buttons lose their lighter shade, so that yellow stands out.
+            // The buttons lose most of their lighter shade, so it can stay small and pale.
             bool bolt = PluggedIn(state) && percent >= 0;
             using (MouseParts parts = new MouseParts(new RectangleF(0, 0, size, size), buttons - (roomy ? size / 32 : 0),
                 roomy ? size * 0.03f : 0, roomy ? size / 32 : 0, bolt ? 0 : slit))
-                parts.Fill(g, fill, bolt ? fill : Lighter(fill));
+                parts.Fill(g, fill, Lighter(fill, bolt ? 0.08f : 0.28f));
             if (bolt)
             {
-                int boltW = 2 * (int)Math.Round(size / 6.0), boltH = buttons;
+                int boltW = 2 * (int)Math.Round(size / 8.0), boltH = buttons;
                 DrawBolt(g, new RectangleF((size - boltW) / 2, 0, boltW, boltH), Yellow);
             }
 
@@ -516,13 +516,13 @@ namespace Squeak
                 StringFormat f = StringFormat.GenericTypographic;
                 g.DrawString(shown.Name ?? "Mouse", nameFont, softBrush, pad, 16 * scale, f);
                 g.DrawString(big, bigFont, inkBrush, pad, 34 * scale, f);
+                string words = Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries);
+                g.DrawString(words, stateFont, inkBrush, pad, 92 * scale, f);
                 if (PluggedIn(shown.State))
                 {
-                    float after = pad + g.MeasureString(big, bigFont, PointF.Empty, f).Width + 9 * scale;
-                    DrawBolt(g, new RectangleF(after, 47 * scale, 18 * scale, 27 * scale), dark ? Yellow : Gold);
+                    float after = pad + g.MeasureString(words, stateFont, PointF.Empty, f).Width + 6 * scale;
+                    DrawBolt(g, new RectangleF(after, 95.5f * scale, 8 * scale, 12 * scale), dark ? Yellow : Gold);
                 }
-
-                g.DrawString(Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries), stateFont, inkBrush, pad, 92 * scale, f);
 
                 // The same mouse, filling up from the bottom like a battery.
                 float h = size.Height - pad * 2, w = (float)Math.Round(h * 0.71f);
