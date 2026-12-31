@@ -19,4 +19,4 @@ Please only add a mouse you have tested.
 2. Run `tests\run.cmd` and add a test if you change how readings are worked out.
 3. Keep each pull request to one change, and say how you checked it.
 
-Squeak is meant to stay small. It shows one number clearly and never goes online.
+Squeak is meant to stay small. It shows one number clearly and never goes online unless the person turns on update checks.

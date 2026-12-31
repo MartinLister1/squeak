@@ -109,7 +109,9 @@ Squeak needs the USB receiver or the cable. It does not work over Bluetooth.
 3. Click the up arrow by the clock and drag the icon onto the taskbar.
 4. Right click the icon and pick **Start at login**.
 
-To get a newer version, right click the icon and pick **see updates**, next to the version number. Exit Squeak, then replace the file.
+To hear about new versions, right click the icon and turn on **Check for updates**. It is off unless you turn it on. Squeak then looks on GitHub once a day and tells you once when there is a new version. It never downloads or installs anything itself.
+
+To update, click the version number in the menu to open the releases page. Exit Squeak, then replace the file.
 
 It needs Windows 10 or 11. You do not need Razer Synapse, and you do not need to install anything else.
 
@@ -117,7 +119,9 @@ To remove it, turn off **Start at login**, pick **Exit**, and delete the file. I
 
 ## Privacy
 
-Squeak never goes online. It asks the mouse for its battery level and whether it is charging, and nothing else. **See updates** opens the releases page in your browser, only when you click it.
+Squeak never goes online unless you turn on update checks. It asks the mouse for its battery level and whether it is charging, and nothing else.
+
+With **Check for updates** on, it asks GitHub for the newest version number once a day. It sends nothing about you, your PC or your mouse. GitHub can see your IP address, as any website can.
 
 ## Code signing policy
 
