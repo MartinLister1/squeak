@@ -58,6 +58,13 @@ namespace Squeak
 
         static int Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == "online")
+            {
+                Version newest = Updates.Newest();
+                Console.WriteLine("Newest release: " + newest);
+                return newest == null ? 1 : 0;
+            }
+
             byte[] q = Protocol.BuildRequest(0x1F, 0x07, 0x80);
             Is("request length", 91, q.Length);
             Is("request transaction", (byte)0x1F, q[2]);
@@ -195,6 +202,21 @@ namespace Squeak
             Is("tells once", false, done.ShouldTell(At(MouseState.Full, 100)));
             done.ShouldTell(At(MouseState.Charging, 80)); done.ShouldTell(At(MouseState.OnBattery, 80));
             Is("quiet if unplugged early", false, done.ShouldTell(At(MouseState.Full, 100)));
+
+            // Updates.
+            const string Tag = "https://github.com/MartinLister1/squeak/releases/tag/";
+            Is("reads the version", new Version(1, 10, 2), Updates.FromAddress(Tag + "v1.10.2"));
+            Is("no release", null, Updates.FromAddress("https://github.com/MartinLister1/squeak/releases"));
+            Is("no answer", null, Updates.FromAddress(null));
+            Is("odd tag", null, Updates.FromAddress(Tag + "v2-test"));
+            Is("newer", true, Updates.IsNewer("1.10.0", "1.9.0"));
+            Is("same", false, Updates.IsNewer("1.3.0", "1.3.0"));
+            Is("older", false, Updates.IsNewer("1.2.0", "1.3.0"));
+            Is("nothing found yet", false, Updates.IsNewer("", "1.3.0"));
+            Is("never checked", true, Updates.Due(DateTime.MinValue, day));
+            Is("checked an hour ago", false, Updates.Due(day.AddHours(-1), day));
+            Is("checked yesterday", true, Updates.Due(day.AddDays(-1), day));
+            Is("clock was wrong", true, Updates.Due(day.AddDays(3), day));
 
             if (args.Length > 0) DrawAll(args[0], args.Length > 1 ? args[1] : "Segoe UI");
             Console.WriteLine(passed + " passed, " + failed + " failed");
