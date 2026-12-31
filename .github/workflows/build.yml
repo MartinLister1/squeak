@@ -39,6 +39,9 @@ jobs:
         run: |
           $hash = (Get-FileHash Squeak.exe -Algorithm SHA256).Hash.ToLower()
           "$hash  Squeak.exe" | Out-File -Encoding ascii Squeak.exe.sha256
-          gh release create ${{ github.ref_name }} Squeak.exe Squeak.exe.sha256 --generate-notes --verify-tag
+          # The release may already be there, if it was made on github.com.
+          gh release view ${{ github.ref_name }} > $null 2>&1
+          if ($LASTEXITCODE -ne 0) { gh release create ${{ github.ref_name }} --generate-notes --verify-tag }
+          gh release upload ${{ github.ref_name }} Squeak.exe Squeak.exe.sha256 --clobber
         env:
           GH_TOKEN: ${{ github.token }}
