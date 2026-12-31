@@ -118,6 +118,15 @@ namespace Squeak
             Is("not while charging", false, w.ShouldWarn(At(MouseState.Charging, 19)));
             Is("warns again after a charge", true, w.ShouldWarn(At(MouseState.OnBattery, 20)));
 
+            // Someone who picks 30% gets the red colour and the warning at 30%.
+            Look.LowAt = 30;
+            LowWarning early = new LowWarning();
+            Is("31 is not low at 30", false, early.ShouldWarn(At(MouseState.OnBattery, 31)));
+            Is("30 is low at 30", true, early.ShouldWarn(At(MouseState.OnBattery, 30)));
+            Is("red follows the level", Look.Fill(MouseState.OnBattery, 5), Look.Fill(MouseState.OnBattery, 30));
+            Is("wording follows the level", "Low, plug it in", Look.Describe(MouseState.OnBattery, 30, DateTime.Now, false));
+            Look.LowAt = Look.NormalLowAt;
+
             if (args.Length > 0) DrawAll(args[0], args.Length > 1 ? args[1] : "Segoe UI");
             Console.WriteLine(passed + " passed, " + failed + " failed");
             return failed == 0 ? 0 : 1;
