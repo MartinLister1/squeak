@@ -1,0 +1,24 @@
+name: Support another mouse
+description: Ask for a mouse that Squeak does not know yet
+labels: [enhancement]
+body:
+  - type: input
+    id: mouse
+    attributes:
+      label: Which mouse?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Right click the icon, pick "Copy details for a bug report", and paste here.
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: test
+    attributes:
+      label: Testing
+      options:
+        - label: I have this mouse and can try a test version

@@ -22,6 +22,10 @@ jobs:
             Squeak.exe
             shots
       - if: startsWith(github.ref, 'refs/tags/v')
-        run: gh release create ${{ github.ref_name }} Squeak.exe --generate-notes --verify-tag
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash Squeak.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Squeak.exe" | Out-File -Encoding ascii Squeak.exe.sha256
+          gh release create ${{ github.ref_name }} Squeak.exe Squeak.exe.sha256 --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
