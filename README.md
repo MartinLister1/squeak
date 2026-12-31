@@ -36,47 +36,47 @@ Squeak knows 41 kinds of Razer wireless mouse. One has been tried for real. The 
 
 | Mouse | Tried with Squeak? |
 |---|---|
-| Atheris ¹ | Not tried yet |
-| Basilisk Mobile | Not tried yet |
-| Basilisk Ultimate | Not tried yet |
-| Basilisk V3 Pro | Not tried yet |
-| Basilisk V3 Pro 35K | Not tried yet |
-| Basilisk V3 Pro 35K Phantom Green | Not tried yet |
-| Basilisk V3 X HyperSpeed ¹ | Not tried yet |
-| Basilisk V4 Pro | Not tried yet |
-| Basilisk X HyperSpeed ¹ | Not tried yet |
-| Cobra HyperSpeed | Not tried yet |
-| Cobra Pro | Not tried yet |
-| DeathAdder V2 Pro | Not tried yet |
-| DeathAdder V2 X HyperSpeed ¹ | Not tried yet |
-| DeathAdder V3 HyperSpeed | Not tried yet |
-| DeathAdder V3 Pro | Tried, works |
-| DeathAdder V4 Pro | Not tried yet |
-| HyperPolling dongle | Not tried yet |
-| Lancehead | Not tried yet |
-| Lancehead Wireless | Not tried yet |
-| Mamba 2012 | Not tried yet |
-| Mamba Chroma | Not tried yet |
-| Mamba Wireless | Not tried yet |
-| Naga Epic | Not tried yet |
-| Naga Epic Chroma | Not tried yet |
-| Naga Pro | Not tried yet |
-| Naga V2 HyperSpeed ¹ | Not tried yet |
-| Naga V2 Pro | Not tried yet |
-| Naga V3 Pro | Not tried yet |
-| Orochi V2 ¹ | Not tried yet |
-| Ouroboros | Not tried yet |
-| Pro Click | Not tried yet |
-| Pro Click Mini ¹ | Not tried yet |
-| Pro Click V2 | Not tried yet |
-| Pro Click V2 Vertical | Not tried yet |
-| Viper Mini SE | Not tried yet |
-| Viper Ultimate | Not tried yet |
-| Viper V2 Pro | Not tried yet |
-| Viper V3 HyperSpeed ¹ | Not tried yet |
-| Viper V3 Pro | Not tried yet |
-| Viper V3 Pro SE | Not tried yet |
-| Viper V4 Pro | Not tried yet |
+| Atheris ¹ | Not yet |
+| Basilisk Mobile | Not yet |
+| Basilisk Ultimate | Not yet |
+| Basilisk V3 Pro | Not yet |
+| Basilisk V3 Pro 35K | Not yet |
+| Basilisk V3 Pro 35K Phantom Green | Not yet |
+| Basilisk V3 X HyperSpeed ¹ | Not yet |
+| Basilisk V4 Pro | Not yet |
+| Basilisk X HyperSpeed ¹ | Not yet |
+| Cobra HyperSpeed | Not yet |
+| Cobra Pro | Not yet |
+| DeathAdder V2 Pro | Not yet |
+| DeathAdder V2 X HyperSpeed ¹ | Not yet |
+| DeathAdder V3 HyperSpeed | Not yet |
+| DeathAdder V3 Pro | Yes |
+| DeathAdder V4 Pro | Not yet |
+| HyperPolling dongle | Not yet |
+| Lancehead | Not yet |
+| Lancehead Wireless | Not yet |
+| Mamba 2012 | Not yet |
+| Mamba Chroma | Not yet |
+| Mamba Wireless | Not yet |
+| Naga Epic | Not yet |
+| Naga Epic Chroma | Not yet |
+| Naga Pro | Not yet |
+| Naga V2 HyperSpeed ¹ | Not yet |
+| Naga V2 Pro | Not yet |
+| Naga V3 Pro | Not yet |
+| Orochi V2 ¹ | Not yet |
+| Ouroboros | Not yet |
+| Pro Click | Not yet |
+| Pro Click Mini ¹ | Not yet |
+| Pro Click V2 | Not yet |
+| Pro Click V2 Vertical | Not yet |
+| Viper Mini SE | Not yet |
+| Viper Ultimate | Not yet |
+| Viper V2 Pro | Not yet |
+| Viper V3 HyperSpeed ¹ | Not yet |
+| Viper V3 Pro | Not yet |
+| Viper V3 Pro SE | Not yet |
+| Viper V4 Pro | Not yet |
 
 ¹ Takes AA batteries, so there is no charging colour.
 
