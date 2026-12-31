@@ -1,0 +1,25 @@
+name: Pictures
+# Retakes the taskbar pictures in the readme and commits them to the same branch.
+on:
+  push:
+    branches-ignore: [main]
+    paths: ["docs/pictures/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pictures:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\docs\pictures\take.ps1
+        shell: powershell
+      - shell: powershell
+        run: |
+          git config user.name "Martin Lister"
+          git config user.email "255363034+MartinLister1@users.noreply.github.com"
+          git add docs/taskbar-dark.png docs/taskbar-light.png
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) { git commit -m "Readme: retake the taskbar pictures"; git push }
+          exit $LASTEXITCODE
