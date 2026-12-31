@@ -1,8 +1,8 @@
 # Code signing policy
 
-**Squeak is not signed yet.** We are asking SignPath Foundation for a free certificate for open source projects. This page says how signing will work if they accept.
+**Squeak is not signed yet.** The plan is to ask SignPath Foundation, which signs open source projects for free. This page says how signing will work if they accept.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Once that is in place: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## What gets signed
 
