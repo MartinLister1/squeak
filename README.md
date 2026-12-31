@@ -4,6 +4,8 @@
 [![MIT licence](https://img.shields.io/badge/licence-MIT-1a8a3c)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20and%2011-0078d4)
 
+![Four toy like mice in green, amber, red and blue, each with a battery number on its back](docs/header.jpg)
+
 See your Razer mouse battery percentage in the Windows system tray, next to the clock. No need to open Razer Synapse to check it.
 
 The number sits inside a little mouse, and the colour tells you when to plug it in.
