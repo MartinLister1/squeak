@@ -7,8 +7,8 @@ Open an issue. Right click the Squeak icon, pick **Copy details for a bug report
 ## Add a mouse
 
 1. Find the USB id in the [OpenRazer](https://github.com/openrazer/openrazer) source.
-2. Check that OpenRazer uses transaction id `0x1F` for it.
-3. Add a line to the `Models` list in `src/Squeak.cs`.
+2. Find the transaction id OpenRazer uses when it reads the charge level.
+3. Add a line to the `Models` list in `src/Squeak.cs`. The transaction id is `0x1F` unless you give another.
 4. Try it with the real mouse, both on the cable and on the receiver.
 
 Please only add a mouse you have tested.

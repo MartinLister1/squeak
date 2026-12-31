@@ -4,7 +4,9 @@
 [![MIT licence](https://img.shields.io/badge/licence-MIT-1a8a3c)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20and%2011-0078d4)
 
-Shows your Razer DeathAdder V3 Pro battery as a number on the Windows taskbar.
+See your Razer mouse battery percentage in the Windows system tray, next to the clock. No need to open Razer Synapse to check it.
+
+The number sits inside a little mouse, and the colour tells you when to plug it in.
 
 ![The icon and panel in green, amber, red and blue](docs/colours.png)
 
@@ -17,6 +19,24 @@ Shows your Razer DeathAdder V3 Pro battery as a number on the Windows taskbar.
 | Grey | No reading, or no mouse found |
 
 It updates when you plug the cable in or out, and every 30 seconds the rest of the time. If the mouse is asleep it keeps the last number. It gives one warning when the battery gets to 20%.
+
+## Which mice work
+
+| Mouse | Status |
+|---|---|
+| DeathAdder V3 Pro | Made for this one and tried with it |
+| DeathAdder V2 Pro | Should work, not tried yet |
+| Viper V2 Pro, Viper Mini SE | Should work, not tried yet |
+| Basilisk V3 Pro, Basilisk Ultimate | Should work, not tried yet |
+| Naga Pro | Should work, not tried yet |
+| Cobra Pro | Should work, not tried yet |
+| Pro Click | Should work, not tried yet |
+| Lancehead Wireless, Mamba Wireless | Should work, not tried yet |
+| Mice on the HyperPolling dongle | Should work, not tried yet |
+
+"Should work" means OpenRazer documents the same battery message for that mouse. If you have one, please [say whether it worked](https://github.com/MartinLister1/squeak/issues/new/choose).
+
+It does not work over Bluetooth, or with mice that take AA batteries, such as the HyperSpeed models and the Orochi V2.
 
 ## Install
 
@@ -40,10 +60,6 @@ Run `build.cmd`. It uses the C# compiler that is already part of Windows. `tests
 ## Help out
 
 Bug reports and fixes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the short version of how.
-
-## Other mice
-
-Only the DeathAdder V3 Pro is supported for now. Other recent Razer mice may work once their USB id is added to the `Models` list in the code. If you try one, [open an issue](https://github.com/MartinLister1/squeak/issues/new/choose) and paste in what **Copy details for a bug report** gives you.
 
 ## Credits
 

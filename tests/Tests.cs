@@ -12,6 +12,7 @@ namespace Squeak
         readonly Model model;
         readonly Queue<byte[]> replies = new Queue<byte[]>();
         public int Sent;
+        public byte Transaction;
         public int Level, Charging;
         public bool Silent, SendFails;
 
@@ -24,7 +25,7 @@ namespace Squeak
         }
 
         byte lastId;
-        public bool Send(byte[] b) { Sent++; lastId = b[8]; return !SendFails; }
+        public bool Send(byte[] b) { Sent++; Transaction = b[2]; lastId = b[8]; return !SendFails; }
 
         public bool Receive(byte[] b)
         {
@@ -54,7 +55,7 @@ namespace Squeak
 
         static int Main(string[] args)
         {
-            byte[] q = Protocol.BuildRequest(0x07, 0x80);
+            byte[] q = Protocol.BuildRequest(0x1F, 0x07, 0x80);
             Is("request length", 91, q.Length);
             Is("request transaction", (byte)0x1F, q[2]);
             Is("request checksum", (byte)(0x02 ^ 0x07 ^ 0x80), q[89]);
@@ -80,6 +81,12 @@ namespace Squeak
             Is("waits while busy", 31, Read(busy).Percent);
             FakePort mixed = new FakePort(0xB7, 79, 0); mixed.QueueReply(0x02, 0x00, 0x82, 200);
             Is("ignores answers meant for Synapse", 31, Read(mixed).Percent);
+
+            FakePort older = new FakePort(0x7D, 79, 0);
+            Is("older mouse", "DeathAdder V2 Pro", Read(older).Name);
+            Is("older mouse gets its own number", (byte)0x3F, older.Transaction);
+            HashSet<int> ids = new HashSet<int>();
+            foreach (Model m in Models.All) Is("no repeated id " + m.ProductId.ToString("X4"), true, ids.Add(m.ProductId));
 
             Is("low is red", Look.Fill(MouseState.OnBattery, 5), Look.Fill(MouseState.OnBattery, 20));
             Is("21 is not red", false, Look.Fill(MouseState.OnBattery, 21) == Look.Fill(MouseState.OnBattery, 20));
@@ -110,7 +117,7 @@ namespace Squeak
                         b.Save(Path.Combine(dir, "icon_" + size + "_" + i + ".png"), ImageFormat.Png);
             for (int i = 0; i < s.Length; i++)
                 foreach (bool dark in new bool[] { true, false })
-                    using (Bitmap b = new Bitmap(500, 296))
+                    using (Bitmap b = new Bitmap(540, 256))
                     using (Graphics g = Graphics.FromImage(b))
                     {
                         Look.DrawPanel(g, b.Size, 2f, dark, new Reading(s[i], p[i], p[i] < 0 ? null : "DeathAdder V3 Pro", DateTime.Now), DateTime.Now, font);
