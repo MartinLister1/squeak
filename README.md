@@ -22,21 +22,62 @@ It updates when you plug the cable in or out, and every 30 seconds the rest of t
 
 ## Which mice work
 
-| Mouse | Status |
+Squeak knows 41 kinds of Razer wireless mouse. One has been tried for real. The rest use a battery message that other open source projects have already documented, so they should work, but nobody has checked them with Squeak yet.
+
+<details>
+<summary><b>See the full list</b></summary>
+
+| Mouse | Tried with Squeak? |
 |---|---|
-| DeathAdder V3 Pro | Made for this one and tried with it |
-| DeathAdder V2 Pro | Should work, not tried yet |
-| Viper V2 Pro, Viper Mini SE | Should work, not tried yet |
-| Basilisk V3 Pro, Basilisk Ultimate | Should work, not tried yet |
-| Naga Pro | Should work, not tried yet |
-| Cobra Pro | Should work, not tried yet |
-| Pro Click | Should work, not tried yet |
-| Lancehead Wireless, Mamba Wireless | Should work, not tried yet |
-| Mice on the HyperPolling dongle | Should work, not tried yet |
+| Atheris ¹ | Not tried yet |
+| Basilisk Mobile | Not tried yet |
+| Basilisk Ultimate | Not tried yet |
+| Basilisk V3 Pro | Not tried yet |
+| Basilisk V3 Pro 35K | Not tried yet |
+| Basilisk V3 Pro 35K Phantom Green | Not tried yet |
+| Basilisk V3 X HyperSpeed ¹ | Not tried yet |
+| Basilisk V4 Pro | Not tried yet |
+| Basilisk X HyperSpeed ¹ | Not tried yet |
+| Cobra HyperSpeed | Not tried yet |
+| Cobra Pro | Not tried yet |
+| DeathAdder V2 Pro | Not tried yet |
+| DeathAdder V2 X HyperSpeed ¹ | Not tried yet |
+| DeathAdder V3 HyperSpeed | Not tried yet |
+| DeathAdder V3 Pro | Tried, works |
+| DeathAdder V4 Pro | Not tried yet |
+| HyperPolling dongle | Not tried yet |
+| Lancehead | Not tried yet |
+| Lancehead Wireless | Not tried yet |
+| Mamba 2012 | Not tried yet |
+| Mamba Chroma | Not tried yet |
+| Mamba Wireless | Not tried yet |
+| Naga Epic | Not tried yet |
+| Naga Epic Chroma | Not tried yet |
+| Naga Pro | Not tried yet |
+| Naga V2 HyperSpeed ¹ | Not tried yet |
+| Naga V2 Pro | Not tried yet |
+| Naga V3 Pro | Not tried yet |
+| Orochi V2 ¹ | Not tried yet |
+| Ouroboros | Not tried yet |
+| Pro Click | Not tried yet |
+| Pro Click Mini ¹ | Not tried yet |
+| Pro Click V2 | Not tried yet |
+| Pro Click V2 Vertical | Not tried yet |
+| Viper Mini SE | Not tried yet |
+| Viper Ultimate | Not tried yet |
+| Viper V2 Pro | Not tried yet |
+| Viper V3 HyperSpeed ¹ | Not tried yet |
+| Viper V3 Pro | Not tried yet |
+| Viper V3 Pro SE | Not tried yet |
+| Viper V4 Pro | Not tried yet |
 
-"Should work" means OpenRazer documents the same battery message for that mouse. If you have one, please [say whether it worked](https://github.com/MartinLister1/squeak/issues/new/choose).
+¹ Takes AA batteries, so there is no charging colour.
 
-It does not work over Bluetooth, or with mice that take AA batteries, such as the HyperSpeed models and the Orochi V2.
+</details>
+
+If you have one of these, please [say whether it worked](https://github.com/MartinLister1/squeak/issues/new/choose). It takes a minute and helps the next person.
+
+Squeak needs the USB receiver or the cable. It does not work over Bluetooth.
 
 ## Install
 
@@ -63,7 +104,7 @@ Bug reports and fixes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the sh
 
 ## Credits
 
-The message format comes from the work of the [OpenRazer](https://github.com/openrazer/openrazer) project. The code here is written from scratch.
+The message format and most of the mouse ids come from the work of the [OpenRazer](https://github.com/openrazer/openrazer) project. The mouse list was checked against [razer-battery-report](https://github.com/xzeldon/razer-battery-report). The code here is written from scratch.
 
 Squeak is not made, approved or supported by Razer. Razer and DeathAdder are trademarks of Razer Inc.
 

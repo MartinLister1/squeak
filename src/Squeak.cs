@@ -39,6 +39,7 @@ namespace Squeak
         public int Percent;      // 0 to 100, or -1 when not known
         public string Name;
         public DateTime When;
+        public bool TakesBatteries;
 
         public Reading(MouseState state, int percent, string name, DateTime when)
         {
@@ -53,10 +54,11 @@ namespace Squeak
         public readonly string Name;
         public readonly bool Wired;
         public readonly byte Transaction;   // a number each family of mice expects
+        public readonly bool TakesBatteries;
 
-        public Model(int productId, string name, bool wired, byte transaction = 0x1F)
+        public Model(int productId, string name, bool wired, byte transaction = 0x1F, bool takesBatteries = false)
         {
-            ProductId = productId; Name = name; Wired = wired; Transaction = transaction;
+            ProductId = productId; Name = name; Wired = wired; Transaction = transaction; TakesBatteries = takesBatteries;
         }
     }
 
@@ -64,38 +66,87 @@ namespace Squeak
     {
         public const int VendorId = 0x1532;
 
-        // Ids and transaction numbers come from the OpenRazer project. Only mice
-        // that charge by cable are here. The ones that take AA batteries would
-        // need different wording.
+        // Checked against the OpenRazer driver in December 2026, apart from the
+        // Basilisk V4 Pro and Naga V3 Pro, which come from razer-battery-report.
+        // Only the DeathAdder V3 Pro has been tried with the real mouse so far.
+        // Values: USB id, name, on its cable, transaction number, takes AA batteries.
+        // Two old mice use one id for both ways of connecting. They are marked as
+        // not on the cable, so that they get asked whether they are charging.
         public static readonly Model[] All =
         {
-            // Tried with the real mouse
-            new Model(0x00B6, "DeathAdder V3 Pro", true),
-            new Model(0x00B7, "DeathAdder V3 Pro", false),
-            new Model(0x00C2, "DeathAdder V3 Pro", true),
-            new Model(0x00C3, "DeathAdder V3 Pro", false),
-
-            // Should work, not tried yet
-            new Model(0x007C, "DeathAdder V2 Pro", true, 0x3F),
-            new Model(0x007D, "DeathAdder V2 Pro", false, 0x3F),
-            new Model(0x00A5, "Viper V2 Pro", true),
-            new Model(0x00A6, "Viper V2 Pro", false),
-            new Model(0x009E, "Viper Mini SE", true),
-            new Model(0x009F, "Viper Mini SE", false),
-            new Model(0x00AA, "Basilisk V3 Pro", true),
-            new Model(0x00AB, "Basilisk V3 Pro", false),
+            new Model(0x0062, "Atheris", false, 0x1F, true),
+            new Model(0x00D3, "Basilisk Mobile", true),
+            new Model(0x00D4, "Basilisk Mobile", false),
             new Model(0x0086, "Basilisk Ultimate", true),
             new Model(0x0088, "Basilisk Ultimate", false),
-            new Model(0x008F, "Naga Pro", true),
-            new Model(0x0090, "Naga Pro", false),
+            new Model(0x00AA, "Basilisk V3 Pro", true),
+            new Model(0x00AB, "Basilisk V3 Pro", false),
+            new Model(0x00CC, "Basilisk V3 Pro 35K", true),
+            new Model(0x00CD, "Basilisk V3 Pro 35K", false),
+            new Model(0x00D6, "Basilisk V3 Pro 35K Phantom Green", true),
+            new Model(0x00D7, "Basilisk V3 Pro 35K Phantom Green", false),
+            new Model(0x00B9, "Basilisk V3 X HyperSpeed", false, 0x1F, true),
+            new Model(0x00E2, "Basilisk V4 Pro", true),
+            new Model(0x00E3, "Basilisk V4 Pro", false),
+            new Model(0x0083, "Basilisk X HyperSpeed", false, 0xFF, true),
+            new Model(0x00DA, "Cobra HyperSpeed", true),
+            new Model(0x00DB, "Cobra HyperSpeed", false),
+            new Model(0x00AF, "Cobra Pro", true),
             new Model(0x00B0, "Cobra Pro", false),
-            new Model(0x0080, "Pro Click", true),
-            new Model(0x0077, "Pro Click", false),
+            new Model(0x007C, "DeathAdder V2 Pro", true, 0x3F),
+            new Model(0x007D, "DeathAdder V2 Pro", false, 0x3F),
+            new Model(0x009C, "DeathAdder V2 X HyperSpeed", false, 0x1F, true),
+            new Model(0x00C4, "DeathAdder V3 HyperSpeed", true),
+            new Model(0x00C5, "DeathAdder V3 HyperSpeed", false),
+            new Model(0x00B6, "DeathAdder V3 Pro", true),
+            new Model(0x00C2, "DeathAdder V3 Pro", true),
+            new Model(0x00B7, "DeathAdder V3 Pro", false),
+            new Model(0x00C3, "DeathAdder V3 Pro", false),
+            new Model(0x00BE, "DeathAdder V4 Pro", true),
+            new Model(0x00BF, "DeathAdder V4 Pro", false),
+            new Model(0x00B3, "HyperPolling mouse", false),
+            new Model(0x0059, "Lancehead", true, 0x3F),
+            new Model(0x005A, "Lancehead", false, 0x3F),
             new Model(0x0070, "Lancehead Wireless", true),
             new Model(0x006F, "Lancehead Wireless", false),
+            new Model(0x0024, "Mamba 2012", true, 0xFF),
+            new Model(0x0025, "Mamba 2012", false, 0xFF),
+            new Model(0x0044, "Mamba Chroma", true, 0xFF),
+            new Model(0x0045, "Mamba Chroma", false, 0xFF),
             new Model(0x0073, "Mamba Wireless", true, 0x3F),
             new Model(0x0072, "Mamba Wireless", false, 0x3F),
-            new Model(0x00B3, "HyperPolling mouse", false),
+            new Model(0x001F, "Naga Epic", false, 0xFF),
+            new Model(0x003E, "Naga Epic Chroma", true, 0xFF),
+            new Model(0x003F, "Naga Epic Chroma", false, 0xFF),
+            new Model(0x008F, "Naga Pro", true),
+            new Model(0x0090, "Naga Pro", false),
+            new Model(0x00B4, "Naga V2 HyperSpeed", false, 0x1F, true),
+            new Model(0x00A7, "Naga V2 Pro", true),
+            new Model(0x00A8, "Naga V2 Pro", false),
+            new Model(0x00E7, "Naga V3 Pro", true),
+            new Model(0x00E8, "Naga V3 Pro", false),
+            new Model(0x0094, "Orochi V2", false, 0x1F, true),
+            new Model(0x0032, "Ouroboros", false, 0xFF),
+            new Model(0x0080, "Pro Click", true),
+            new Model(0x0077, "Pro Click", false),
+            new Model(0x009A, "Pro Click Mini", false, 0x1F, true),
+            new Model(0x00D0, "Pro Click V2", true),
+            new Model(0x00D1, "Pro Click V2", false),
+            new Model(0x00C7, "Pro Click V2 Vertical", true),
+            new Model(0x00C8, "Pro Click V2 Vertical", false),
+            new Model(0x009E, "Viper Mini SE", true),
+            new Model(0x009F, "Viper Mini SE", false),
+            new Model(0x007A, "Viper Ultimate", true, 0xFF),
+            new Model(0x007B, "Viper Ultimate", false, 0xFF),
+            new Model(0x00A5, "Viper V2 Pro", true),
+            new Model(0x00A6, "Viper V2 Pro", false),
+            new Model(0x00B8, "Viper V3 HyperSpeed", false, 0x1F, true),
+            new Model(0x00C0, "Viper V3 Pro", true),
+            new Model(0x00C1, "Viper V3 Pro", false),
+            new Model(0x00DE, "Viper V3 Pro SE", true),
+            new Model(0x00DF, "Viper V3 Pro SE", false),
+            new Model(0x00E5, "Viper V4 Pro", true),
+            new Model(0x00E6, "Viper V4 Pro", false),
         };
 
         public static Model Find(int productId)
@@ -120,7 +171,7 @@ namespace Squeak
         public const int BufferLength = 91;
         const int Status = 1, Transaction = 2, Size = 6, Class = 7, Id = 8, Args = 9, Crc = 89;
         const byte PowerClass = 0x07, GetLevel = 0x80, GetCharging = 0x84;
-        const byte Busy = 0x01, Ok = 0x02;
+        const byte NotReady = 0x00, Busy = 0x01, Ok = 0x02;
 
         public static byte[] BuildRequest(byte transaction, byte commandClass, byte commandId)
         {
@@ -146,7 +197,8 @@ namespace Squeak
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 if (!port.Send(BuildRequest(port.Model.Transaction, PowerClass, commandId))) return -1;
-                for (int poll = 0; poll < 4; poll++)
+                // Most mice answer within 60 ms. The slowest takes 400.
+                for (int poll = 0; poll < 12; poll++)
                 {
                     if (waitMs > 0) Thread.Sleep(waitMs);
                     byte[] reply = new byte[BufferLength];
@@ -154,9 +206,9 @@ namespace Squeak
                     // Synapse talks to the mouse the same way, so make sure this
                     // is the answer to our question and not to one of its own.
                     bool ours = reply[Class] == PowerClass && reply[Id] == commandId;
-                    if (ours && reply[Status] == Busy) continue;
-                    if (ours && reply[Status] == Ok) return reply[Args + 1];
-                    break;
+                    if (!ours || reply[Status] == NotReady || reply[Status] == Busy) continue;
+                    if (reply[Status] == Ok) return reply[Args + 1];
+                    break;   // the mouse is asleep, or does not know the question
                 }
             }
             return -1;
@@ -176,10 +228,10 @@ namespace Squeak
                 int raw = Ask(p, GetLevel, waitMs);
                 if (raw <= 0) continue;   // a sleeping mouse can answer with zero
                 int percent = Math.Max(1, (int)Math.Round(raw * 100.0 / 255.0));
-                bool plugged = p.Model.Wired || Ask(p, GetCharging, waitMs) == 1;
+                bool plugged = p.Model.Wired || (!p.Model.TakesBatteries && Ask(p, GetCharging, waitMs) == 1);
                 MouseState state = !plugged ? MouseState.OnBattery
                     : percent >= 100 ? MouseState.Full : MouseState.Charging;
-                return new Reading(state, percent, p.Model.Name, now);
+                return new Reading(state, percent, p.Model.Name, now) { TakesBatteries = p.Model.TakesBatteries };
             }
             return new Reading(MouseState.Asleep, -1, ordered[0].Model.Name, now);
         }
@@ -269,7 +321,7 @@ namespace Squeak
     {
         public const int LowAt = 20, MiddleAt = 40;
 
-        static readonly Color Green = Color.FromArgb(0x1A, 0x8A, 0x3C);
+        static readonly Color Green = Color.FromArgb(0x16, 0x8A, 0x3E);
         static readonly Color Amber = Color.FromArgb(0xFF, 0xB9, 0x00);
         static readonly Color Red = Color.FromArgb(0xD1, 0x34, 0x38);
         static readonly Color Blue = Color.FromArgb(0x00, 0x78, 0xD4);
@@ -285,9 +337,9 @@ namespace Squeak
             return Green;
         }
 
-        public static Color Ink(Color fill) { return fill == Amber ? Color.Black : Color.White; }
+        public static Color Ink(Color fill) { return fill == Amber ? Color.FromArgb(0x1B, 0x1B, 0x1B) : Color.White; }
 
-        public static string Describe(MouseState state, int percent, DateTime lastSeen)
+        public static string Describe(MouseState state, int percent, DateTime lastSeen, bool takesBatteries)
         {
             switch (state)
             {
@@ -298,7 +350,7 @@ namespace Squeak
                 case MouseState.NotFound: return "Can't find your mouse";
                 case MouseState.Unknown: return "Checking";
                 default:
-                    if (percent <= LowAt) return "Low, plug it in";
+                    if (percent <= LowAt) return takesBatteries ? "Low, change the battery" : "Low, plug it in";
                     if (percent <= MiddleAt) return "Getting low";
                     return "Good";
             }
@@ -317,70 +369,96 @@ namespace Squeak
             return p;
         }
 
-        // A mouse seen from above: round at the top, a little squarer below.
-        public static GraphicsPath MouseShape(RectangleF r)
+        // A mouse seen from above, in three parts: two buttons and a body that is
+        // a little wider, so there is room for the number.
+        sealed class MouseParts : IDisposable
         {
-            float top = r.Height * 0.72f, bottom = r.Height * 0.50f;
-            GraphicsPath p = new GraphicsPath();
-            p.AddArc(r.X, r.Y, r.Width, top, 180, 180);
-            p.AddArc(r.X, r.Bottom - bottom, r.Width, bottom, 0, 180);
-            p.CloseFigure();
-            return p;
-        }
+            public readonly GraphicsPath LeftButton = new GraphicsPath();
+            public readonly GraphicsPath RightButton = new GraphicsPath();
+            public readonly GraphicsPath Body = new GraphicsPath();
 
-        // The gap between the two buttons, and the wheel sitting in it.
-        static void DrawButtons(Graphics g, RectangleF r, Color line, Color wheel)
-        {
-            float middle = r.X + r.Width / 2;
-            float lineW = Math.Max(1f, r.Width * 0.05f), wheelW = Math.Max(2f, r.Width * 0.14f);
-            using (SolidBrush b = new SolidBrush(line))
-                g.FillRectangle(b, middle - lineW / 2, r.Y, lineW, r.Height * 0.34f);
-            RectangleF w = new RectangleF(middle - wheelW / 2, r.Y + r.Height * 0.10f, wheelW, r.Height * 0.19f);
-            using (GraphicsPath p = Rounded(w, wheelW / 2))
-            using (SolidBrush b = new SolidBrush(wheel)) g.FillPath(b, p);
-        }
-
-        // The number sits in the palm of the mouse, as big as it can go,
-        // because taskbar icons are tiny.
-        public static void DrawMouse(Graphics g, RectangleF r, MouseState state, int percent, string font)
-        {
-            Color fill = Fill(state, percent), ink = Ink(fill);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-
-            // Two buttons over a body, with clear gaps between them. The gaps
-            // land on whole pixels, or they turn to mush at small sizes.
-            float seam = (float)Math.Max(1, Math.Round(r.Height / 20f));
-            float buttons = (float)Math.Round(r.Height * 0.28f);
-            float gap = Math.Max(2, seam);
-            float middle = (float)Math.Floor((r.Width - gap) / 2f);
-            using (GraphicsPath shape = MouseShape(r))
-            using (Region mouse = new Region(new RectangleF(r.X, r.Y, middle, buttons)))
-            using (SolidBrush brush = new SolidBrush(fill))
+            // seam is where the buttons end at the sides, dip is how far that
+            // line curves down in the middle, and gap is the space below it.
+            public MouseParts(RectangleF r, float seam, float dip, float gap, float slit)
             {
-                mouse.Union(new RectangleF(r.X + middle + gap, r.Y, r.Width - middle - gap, buttons));
-                mouse.Union(new RectangleF(r.X, r.Y + buttons + seam, r.Width, r.Height));
-                Region before = g.Clip;
-                g.Clip = mouse;
-                g.FillPath(brush, shape);
-                g.Clip = before;
+                float w = r.Width, h = r.Height, middle = r.X + w / 2, inset = w * 0.054f;
+                AddButton(LeftButton, middle - slit / 2, r.X + inset, r.Y, seam, dip, h);
+                AddButton(RightButton, middle + slit / 2, r.Right - inset, r.Y, seam, dip, h);
+
+                float top = r.Y + seam + gap, bend = top + dip * 4 / 3;
+                float left = r.X + inset, right = r.Right - inset;
+                float widest = r.Y + h * 0.71f, bottom = r.Bottom;
+                Body.AddBezier(left, top, left + w * 0.28f, bend, right - w * 0.28f, bend, right, top);
+                Body.AddBezier(right, top, right, top + h * 0.10f, r.Right, widest - h * 0.13f, r.Right, widest);
+                Body.AddBezier(r.Right, widest, r.Right, bottom - h * 0.10f, middle + w * 0.33f, bottom, middle, bottom);
+                Body.AddBezier(middle, bottom, middle - w * 0.33f, bottom, r.X, bottom - h * 0.10f, r.X, widest);
+                Body.AddBezier(r.X, widest, r.X, widest - h * 0.13f, left, top + h * 0.10f, left, top);
+                Body.CloseFigure();
             }
 
-            string text = percent < 0 ? "?" : percent.ToString(CultureInfo.InvariantCulture);
-            using (GraphicsPath path = new GraphicsPath())
-            using (FontFamily family = new FontFamily(font))
+            static void AddButton(GraphicsPath p, float inner, float outer, float y, float seam, float dip, float h)
             {
-                path.AddString(text, family, (int)FontStyle.Bold, 100, PointF.Empty, StringFormat.GenericTypographic);
-                RectangleF b = path.GetBounds();
-                float maxW = r.Width * (text.Length >= 3 ? 0.90f : 0.80f);
-                float maxH = (float)Math.Round(r.Height * 0.52f);
-                float sy = maxH / b.Height;
-                float sx = Math.Min(sy, maxW / b.Width);
-                sy = Math.Min(sy, sx * 1.35f);   // squeeze "100" a little, not a lot
-                float x = r.X + (r.Width - b.Width * sx) / 2;
-                float y = (float)Math.Round(r.Y + r.Height * 0.37f + (maxH - b.Height * sy) / 2);
-                using (Matrix m = new Matrix(sx, 0, 0, sy, x - b.X * sx, y - b.Y * sy)) path.Transform(m);
-                using (SolidBrush brush = new SolidBrush(ink)) g.FillPath(brush, path);
+                float across = outer - inner;
+                p.AddBezier(inner, y, inner + across * 0.62f, y, outer, y + Math.Min(h * 0.13f, seam * 0.4f), outer, y + seam);
+                p.AddBezier(outer, y + seam, outer - across * 0.3f, y + seam + dip * 0.7f, inner + across * 0.3f, y + seam + dip, inner, y + seam + dip);
+                p.CloseFigure();
+            }
+
+            public void Fill(Graphics g, Color body, Color buttons)
+            {
+                using (SolidBrush b = new SolidBrush(body)) g.FillPath(b, Body);
+                using (SolidBrush b = new SolidBrush(buttons)) { g.FillPath(b, LeftButton); g.FillPath(b, RightButton); }
+            }
+
+            public void Dispose() { LeftButton.Dispose(); RightButton.Dispose(); Body.Dispose(); }
+        }
+
+        static void DrawWheel(Graphics g, float middle, float top, float w, float h, Color c)
+        {
+            using (GraphicsPath p = Rounded(new RectangleF(middle - w / 2, top, w, h), w / 2))
+            using (SolidBrush b = new SolidBrush(c)) g.FillPath(b, p);
+        }
+
+        static Color Lighter(Color c, float t = 0.28f)
+        {
+            return Color.FromArgb(c.R + (int)((255 - c.R) * t), c.G + (int)((255 - c.G) * t), c.B + (int)((255 - c.B) * t));
+        }
+
+        // Taskbar icons can be 16 pixels wide, so every edge sits on a whole
+        // pixel and the number uses the sizes that Windows fonts are tuned for.
+        // The curve and the wheel only appear once there is room for them.
+        public static void DrawMouse(Graphics g, int size, MouseState state, int percent, string font)
+        {
+            Color fill = Fill(state, percent);
+            bool roomy = size >= 32;
+            int buttons = (int)Math.Round(size * 0.3125);
+            int slit = 2 * Math.Max(1, (int)Math.Round(size / 32.0));
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            using (MouseParts parts = new MouseParts(new RectangleF(0, 0, size, size), buttons - (roomy ? size / 32 : 0),
+                roomy ? size * 0.03f : 0, roomy ? size / 32 : 0, slit))
+                parts.Fill(g, fill, Lighter(fill));
+
+            string text = percent < 0 ? "?" : percent.ToString(CultureInfo.InvariantCulture);
+            // Three digits only fit in a narrower font. It is part of Windows 10
+            // and 11, and Windows picks another by itself if it is missing.
+            if (text.Length > 2) font = "Bahnschrift";
+            const float capital = 0.7f;     // height of a digit, as a share of the font size
+            g.PixelOffsetMode = PixelOffsetMode.Default;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            for (int px = size; px >= 6; px--)
+            {
+                using (Font f = new Font(font, px, FontStyle.Bold, GraphicsUnit.Pixel))
+                {
+                    float width = g.MeasureString(text, f, PointF.Empty, StringFormat.GenericTypographic).Width;
+                    if (px > 6 && (width > size - 1.5f || px * capital > size * 0.56f)) continue;
+                    float ascent = f.FontFamily.GetCellAscent(FontStyle.Bold) * px / (float)f.FontFamily.GetEmHeight(FontStyle.Bold);
+                    float baseline = (float)Math.Floor((size + buttons + px * capital) / 2);
+                    using (SolidBrush ink = new SolidBrush(Ink(fill)))
+                        g.DrawString(text, f, ink, (float)Math.Round((size - width) / 2), baseline - ascent, StringFormat.GenericTypographic);
+                    return;
+                }
             }
         }
 
@@ -388,7 +466,7 @@ namespace Squeak
         {
             Bitmap bmp = new Bitmap(size, size);
             using (Graphics g = Graphics.FromImage(bmp))
-                DrawMouse(g, new RectangleF(0, 0, size, size), state, percent, font);
+                DrawMouse(g, size, state, percent, font);
             return bmp;
         }
 
@@ -414,24 +492,27 @@ namespace Squeak
                 g.DrawString(shown.Name ?? "Mouse", nameFont, softBrush, pad, 16 * scale, f);
                 g.DrawString(big, bigFont, inkBrush, pad, 34 * scale, f);
 
-                g.DrawString(Describe(shown.State, shown.Percent, lastSeen), stateFont, inkBrush, pad, 92 * scale, f);
+                g.DrawString(Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries), stateFont, inkBrush, pad, 92 * scale, f);
 
-                // The mouse fills up from the bottom, like a battery.
-                float h = size.Height - pad * 2, w = h * 0.62f;
+                // The same mouse, filling up from the bottom like a battery.
+                float h = size.Height - pad * 2, w = (float)Math.Round(h * 0.71f);
                 RectangleF r = new RectangleF(size.Width - pad - w, pad, w, h);
-                using (GraphicsPath shape = MouseShape(r))
+                using (MouseParts parts = new MouseParts(r, h * 0.37f, h * 0.05f, h * 0.03f, 2.5f * scale))
                 {
-                    using (SolidBrush b = new SolidBrush(track)) g.FillPath(b, shape);
+                    parts.Fill(g, track, Lighter(track, dark ? 0.12f : 0.35f));
                     if (shown.Percent > 0)
                     {
-                        float level = h * shown.Percent / 100f;
+                        Color fill = Fill(shown.State, shown.Percent);
+                        float level = (float)Math.Round(h * shown.Percent / 100f);
                         Region before = g.Clip;
                         g.SetClip(new RectangleF(r.X - 1, r.Bottom - level, w + 2, level + 1));
-                        using (SolidBrush b = new SolidBrush(Fill(shown.State, shown.Percent))) g.FillPath(b, shape);
+                        parts.Fill(g, fill, Lighter(fill));
                         g.Clip = before;
                     }
                 }
-                DrawButtons(g, r, back, back);
+                float middle = r.X + w / 2;
+                DrawWheel(g, middle, r.Y + h * 0.13f, 9 * scale, h * 0.17f, back);
+                DrawWheel(g, middle, r.Y + h * 0.13f + 2 * scale, 5 * scale, h * 0.17f - 4 * scale, soft);
             }
         }
     }
@@ -644,14 +725,14 @@ namespace Squeak
             else if (r.State == MouseState.Asleep)
             {
                 // Asleep, so it is barely using power. Keep the last number.
-                r = new Reading(r.State, Settings.LastPercent, r.Name, r.When);
+                r = new Reading(r.State, Settings.LastPercent, r.Name, r.When) { TakesBatteries = r.TakesBatteries };
             }
             shown = r;
             UpdateTray();
             Invalidate();
 
             if (lowWarning.ShouldWarn(r) && Settings.WarnWhenLow)
-                tray.ShowBalloonTip(10000, "Mouse battery at " + r.Percent + "%", "Plug it in when you get a chance.", ToolTipIcon.Warning);
+                tray.ShowBalloonTip(10000, "Mouse battery at " + r.Percent + "%", r.TakesBatteries ? "Change it when you get a chance." : "Plug it in when you get a chance.", ToolTipIcon.Warning);
 
             if (checkAgain) { checkAgain = false; Check(); }
         }
@@ -720,7 +801,7 @@ namespace Squeak
             if (currentIcon != null) currentIcon.Dispose();
             currentIcon = icon;
 
-            string what = Look.Describe(shown.State, shown.Percent, lastSeen);
+            string what = Look.Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries);
             tray.Text = shown.Percent < 0 ? what : "Mouse battery " + shown.Percent + "%\n" + what;
         }
 

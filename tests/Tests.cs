@@ -31,7 +31,8 @@ namespace Squeak
         {
             if (replies.Count > 0) { replies.Dequeue().CopyTo(b, 0); return true; }
             b[7] = 0x07; b[8] = lastId;
-            if (Silent) { b[1] = 0x04; return true; }
+            // A real mouse stays quiet when it gets the wrong transaction number.
+            if (Silent || Transaction != model.Transaction) { b[1] = 0x04; return true; }
             b[1] = 0x02; b[10] = (byte)(lastId == 0x80 ? Level : Charging);
             return true;
         }
@@ -87,6 +88,22 @@ namespace Squeak
             Is("older mouse gets its own number", (byte)0x3F, older.Transaction);
             HashSet<int> ids = new HashSet<int>();
             foreach (Model m in Models.All) Is("no repeated id " + m.ProductId.ToString("X4"), true, ids.Add(m.ProductId));
+
+            // Every mouse on the list, on battery, charging and low.
+            foreach (Model m in Models.All)
+            {
+                string id = m.Name + " " + m.ProductId.ToString("X4");
+                Reading battery = Read(new FakePort(m.ProductId, 79, 0));
+                Is(id + " level", 31, battery.Percent);
+                Is(id + " state", m.Wired ? MouseState.Charging : MouseState.OnBattery, battery.State);
+                Is(id + " charging", m.TakesBatteries ? MouseState.OnBattery : MouseState.Charging, Read(new FakePort(m.ProductId, 79, 1)).State);
+                Is(id + " never both", false, m.Wired && m.TakesBatteries);
+            }
+            Is("low wording for AA", "Low, change the battery", Look.Describe(MouseState.OnBattery, 9, DateTime.Now, true));
+            Is("low wording for cable", "Low, plug it in", Look.Describe(MouseState.OnBattery, 9, DateTime.Now, false));
+            FakePort slow = new FakePort(0x62, 79, 0);
+            for (int i = 0; i < 9; i++) slow.QueueReply(0x00, 0x07, 0x80, 0);
+            Is("waits for a slow mouse", 31, Read(slow).Percent);
 
             Is("low is red", Look.Fill(MouseState.OnBattery, 5), Look.Fill(MouseState.OnBattery, 20));
             Is("21 is not red", false, Look.Fill(MouseState.OnBattery, 21) == Look.Fill(MouseState.OnBattery, 20));
