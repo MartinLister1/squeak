@@ -15,6 +15,15 @@ jobs:
         shell: cmd
       - run: .\build.cmd
         shell: cmd
+      - name: Check that it opens and shows its panel
+        shell: pwsh
+        run: |
+          $p = Start-Process .\Squeak.exe -PassThru
+          Start-Sleep 6
+          $p.Refresh()
+          if ($p.HasExited) { throw "Squeak closed by itself with code $($p.ExitCode)" }
+          if ($p.MainWindowTitle -ne 'Squeak') { throw "The panel did not open. Window title: '$($p.MainWindowTitle)'" }
+          Stop-Process -Id $p.Id
       - uses: actions/upload-artifact@v4
         with:
           name: Squeak

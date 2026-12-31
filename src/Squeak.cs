@@ -729,7 +729,12 @@ namespace Squeak
                 Native.SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new Panel(Array.IndexOf(args, "--quiet") >= 0));
+                try { Application.Run(new Panel(Array.IndexOf(args, "--quiet") >= 0)); }
+                catch (Exception ex)
+                {
+                    // Never fail in silence. Ctrl+C copies the text of this box.
+                    MessageBox.Show(ex.ToString(), "Squeak could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
                 GC.KeepAlive(one);
             }
         }
