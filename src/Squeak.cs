@@ -359,6 +359,7 @@ namespace Squeak
     {
         public Reading Main;
         public DateTime LastSeen;
+        public string TimeLeft;          // null when not known
         public readonly List<Reading> Others = new List<Reading>();
     }
 
@@ -558,8 +559,10 @@ namespace Squeak
         // The usual height, and a line more for each extra thing to say.
         public static int PanelHeight(View view)
         {
-            int lines = view.Others.Count;
-            return PanelTop + (lines == 0 ? 0 : lines * PanelLine + 4);
+            int height = PanelTop;
+            if (view.TimeLeft != null) height += PanelLine;
+            if (view.Others.Count > 0) height += view.Others.Count * PanelLine + 4;
+            return height;
         }
 
         public static void DrawPanel(Graphics g, Size size, float scale, bool dark, View view, string font)
@@ -613,7 +616,13 @@ namespace Squeak
                 DrawWheel(g, middle, r.Y + h * 0.13f, 9 * scale, h * 0.17f, back);
                 DrawWheel(g, middle, r.Y + h * 0.13f + 2 * scale, 5 * scale, h * 0.17f - 4 * scale, soft);
 
-                float y = 118 * scale;
+                float y = 112 * scale;
+                if (view.TimeLeft != null)
+                {
+                    g.DrawString(view.TimeLeft, nameFont, softBrush, pad, y, f);
+                    y += PanelLine * scale;
+                }
+                y += 6 * scale;
                 foreach (Reading other in view.Others)
                 {
                     using (SolidBrush dot = new SolidBrush(Fill(other.State, other.Percent)))
@@ -691,6 +700,80 @@ namespace Squeak
         }
     }
 
+    // Learns how fast a mouse uses its battery and works out what is left.
+    // It counts whole days, so nights and days off are part of it.
+    sealed class TimeLeft
+    {
+        const int EnoughDrop = 5;        // percent
+        const double EnoughDays = 0.5;
+
+        DateTime started = DateTime.MinValue, changed;
+        int from, last;
+        double before;                   // percent a day, from earlier charges
+
+        public void Add(Reading r)
+        {
+            if (Look.PluggedIn(r.State)) { Finish(); return; }
+            if (r.State != MouseState.OnBattery) return;
+
+            bool running = started != DateTime.MinValue;
+            if (running && (r.Percent > last + 3 || r.When < changed)) { Finish(); running = false; }   // charged while Squeak was closed
+            if (!running) { started = changed = r.When; from = last = r.Percent; }
+            else if (r.Percent != last) { changed = r.When; last = r.Percent; }
+        }
+
+        void Finish()
+        {
+            before = PerDay();
+            started = DateTime.MinValue;
+        }
+
+        double PerDay()
+        {
+            if (started == DateTime.MinValue) return before;
+            double days = (changed - started).TotalDays;
+            if (from - last < EnoughDrop || days < EnoughDays) return before;
+            double now = (from - last) / days;
+            return before > 0 ? (before + now) / 2 : now;
+        }
+
+        // Null until there is enough to go on.
+        public string Describe(int percent)
+        {
+            double rate = PerDay();
+            if (rate <= 0 || percent < 0) return null;
+            double days = percent / rate;
+            if (days < 1) return "Less than a day left";
+            if (days > 31) return "Over a month left";
+            int whole = (int)Math.Round(days);
+            return whole == 1 ? "About a day left" : "About " + whole + " days left";
+        }
+
+        public string Save()
+        {
+            CultureInfo c = CultureInfo.InvariantCulture;
+            return string.Join("|", started.ToString("o", c), changed.ToString("o", c), from.ToString(c), last.ToString(c), before.ToString("R", c));
+        }
+
+        public static TimeLeft Load(string saved)
+        {
+            TimeLeft t = new TimeLeft();
+            string[] p = (saved ?? "").Split('|');
+            CultureInfo c = CultureInfo.InvariantCulture;
+            DateTime started, changed;
+            int from, last;
+            double before;
+            if (p.Length == 5 && DateTime.TryParse(p[0], c, DateTimeStyles.RoundtripKind, out started)
+                && DateTime.TryParse(p[1], c, DateTimeStyles.RoundtripKind, out changed)
+                && int.TryParse(p[2], NumberStyles.Integer, c, out from) && int.TryParse(p[3], NumberStyles.Integer, c, out last)
+                && double.TryParse(p[4], NumberStyles.Float, c, out before))
+            {
+                t.started = started; t.changed = changed; t.from = from; t.last = last; t.before = before;
+            }
+            return t;
+        }
+    }
+
     // One message when a charge finishes. Nothing if it was already full.
     sealed class FullMessage
     {
@@ -739,6 +822,13 @@ namespace Squeak
         {
             if (LastPercentOf(name) != percent) Registry.SetValue(Key + @"\Mice", name, percent, RegistryValueKind.DWord);
         }
+
+        public static string TimeLeftOf(string name)
+        {
+            return Registry.GetValue(Key + @"\TimeLeft", name, "") as string;
+        }
+
+        public static void SetTimeLeftOf(string name, string saved) { Registry.SetValue(Key + @"\TimeLeft", name, saved); }
 
         public static readonly int[] WarnLevels = { 10, 15, 20, 30, 0 };
 
@@ -793,6 +883,7 @@ namespace Squeak
         readonly System.Windows.Forms.Timer soon = new System.Windows.Forms.Timer();
         readonly Queue<int> followUps = new Queue<int>();
         readonly Dictionary<string, LowWarning> lowWarnings = new Dictionary<string, LowWarning>();
+        readonly Dictionary<string, TimeLeft> timeLeft = new Dictionary<string, TimeLeft>();
         readonly Dictionary<string, FullMessage> fullMessages = new Dictionary<string, FullMessage>();
         readonly float scale;
 
@@ -957,6 +1048,8 @@ namespace Squeak
                 if (next.Main.Percent != Settings.LastPercent) Settings.LastPercent = next.Main.Percent;
                 Settings.LastSeen = next.LastSeen;
             }
+            foreach (Reading r in all) Learn(r);
+            if (next.Main.Name != null && !Look.PluggedIn(next.Main.State)) next.TimeLeft = Learn(next.Main).Describe(next.Main.Percent);
             view = next;
             UpdateTray();
             if (Visible) PlacePanel();
@@ -964,6 +1057,17 @@ namespace Squeak
 
             foreach (Reading r in all) if (r.Name != null) Tell(r, all.Count > 1);
             if (checkAgain) { checkAgain = false; Check(); }
+        }
+
+        TimeLeft Learn(Reading r)
+        {
+            if (r.Name == null) return new TimeLeft();
+            TimeLeft t;
+            if (!timeLeft.TryGetValue(r.Name, out t)) timeLeft[r.Name] = t = TimeLeft.Load(Settings.TimeLeftOf(r.Name));
+            string was = t.Save();
+            t.Add(r);
+            if (t.Save() != was) Settings.SetTimeLeftOf(r.Name, t.Save());
+            return t;
         }
 
         // Low and full messages. With two mice, they say which one.

@@ -52,6 +52,7 @@ namespace Squeak
         }
 
         static List<Reading> ReadAll(params IMousePort[] ports) { return Protocol.ReadAll(new List<IMousePort>(ports), DateTime.Now, 0); }
+        static Reading On(int percent, DateTime when) { return new Reading(MouseState.OnBattery, percent, "Mouse", when); }
         static Reading Read(params IMousePort[] ports) { return Protocol.Lowest(ReadAll(ports)); }
         static Reading At(MouseState s, int p) { return new Reading(s, p, null, DateTime.Now); }
 
@@ -155,6 +156,38 @@ namespace Squeak
             Is("tooltip fits", true, Look.Tooltip(both, "Full, you can unplug it").Length <= 63);
             Is("panel grows", true, Look.PanelHeight(both) > Look.PanelHeight(new View()));
 
+            // Time left.
+            DateTime day = new DateTime(2026, 12, 1, 9, 0, 0);
+            TimeLeft left = new TimeLeft();
+            left.Add(On(100, day));
+            Is("says nothing at first", null, left.Describe(100));
+            left.Add(On(97, day.AddDays(1)));
+            Is("nor after a small drop", null, left.Describe(97));
+            left.Add(On(80, day.AddDays(2)));
+            Is("ten percent a day", "About 8 days left", left.Describe(80));
+            left.Add(new Reading(MouseState.Asleep, 80, "Mouse", day.AddDays(3)));
+            Is("sleep changes nothing", "About 8 days left", left.Describe(80));
+            left = TimeLeft.Load(left.Save());
+            Is("survives a restart", "About 8 days left", left.Describe(80));
+            left.Add(new Reading(MouseState.Charging, 85, "Mouse", day.AddDays(4)));
+            left.Add(On(100, day.AddDays(5)));
+            Is("still knows after a charge", "About 10 days left", left.Describe(100));
+            left.Add(On(80, day.AddDays(6)));
+            Is("averages with the last charge", "About 5 days left", left.Describe(80));
+            Is("one day", "About a day left", left.Describe(17));
+            Is("less than a day", "Less than a day left", left.Describe(5));
+            left.Add(On(100, day.AddDays(7)));
+            Is("a charge it missed", "About 7 days left", left.Describe(100));
+            left.Add(On(90, day.AddDays(1)));
+            Is("clock moved back", "About 6 days left", left.Describe(90));
+            Is("ignores a broken save", null, TimeLeft.Load("a|b|c").Describe(50));
+            TimeLeft longLife = new TimeLeft();
+            longLife.Add(On(100, day)); longLife.Add(On(90, day.AddDays(20)));
+            Is("long life", "Over a month left", longLife.Describe(90));
+            TimeLeft burst = new TimeLeft();
+            burst.Add(On(100, day)); burst.Add(On(90, day.AddHours(3)));
+            Is("a few hours is too short", null, burst.Describe(90));
+
             FullMessage done = new FullMessage();
             Is("quiet if already full", false, done.ShouldTell(At(MouseState.Full, 100)));
             Is("quiet while charging", false, done.ShouldTell(At(MouseState.Charging, 99)));
@@ -183,6 +216,7 @@ namespace Squeak
                     View v = new View();
                     v.Main = new Reading(s[i], p[i], p[i] < 0 ? null : "DeathAdder V3 Pro", DateTime.Now);
                     v.LastSeen = DateTime.Now;
+                    if (s[i] == MouseState.OnBattery) v.TimeLeft = "About " + (p[i] / 9 + 1) + " days left";
                     if (i == 5) { v.Others.Add(new Reading(MouseState.OnBattery, 64, "Naga Pro", DateTime.Now)); v.Others.Add(new Reading(MouseState.Charging, 80, "Viper V2 Pro", DateTime.Now)); }
                     using (Bitmap b = new Bitmap(540, 2 * Look.PanelHeight(v)))
                     using (Graphics g = Graphics.FromImage(b))
