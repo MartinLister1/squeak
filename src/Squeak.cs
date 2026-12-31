@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -23,8 +24,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyProduct("Squeak")]
 [assembly: AssemblyDescription("Mouse battery on your taskbar")]
 [assembly: AssemblyCopyright("Copyright 2026 Martin Lister. MIT licence.")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace Squeak
@@ -776,6 +777,7 @@ namespace Squeak
             menu.Items.Add(warn);
             menu.Items.Add(login);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Version " + Program.Version + ", see updates", null, delegate { OpenReleases(); });
             menu.Items.Add("Copy details for a bug report", null, delegate { CopyDetails(); });
             menu.Items.Add("Exit", null, delegate { tray.Visible = false; Application.Exit(); });
             foreach (ToolStripItem item in menu.Items)
@@ -868,10 +870,17 @@ namespace Squeak
             base.WndProc(ref m);
         }
 
+        // Squeak itself never goes online. This opens the page in the browser.
+        static void OpenReleases()
+        {
+            try { Process.Start("https://github.com/MartinLister1/squeak/releases/latest"); }
+            catch (System.ComponentModel.Win32Exception) { }   // no browser set up
+        }
+
         void CopyDetails()
         {
             StringBuilder s = new StringBuilder();
-            s.AppendLine("Squeak " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+            s.AppendLine("Squeak " + Program.Version);
             s.AppendLine(Environment.OSVersion + ", " + (IntPtr.Size * 8) + " bit");
             try
             {
@@ -966,6 +975,8 @@ namespace Squeak
     static class Program
     {
         public static int ShowMessage;
+
+        public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
 
         [STAThread]
         static void Main(string[] args)
