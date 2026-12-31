@@ -614,6 +614,21 @@ namespace Squeak
         }
     }
 
+    // One message when a charge finishes. Nothing if it was already full.
+    sealed class FullMessage
+    {
+        bool wasCharging;
+
+        public bool ShouldTell(Reading r)
+        {
+            if (r.State == MouseState.Charging) { wasCharging = true; return false; }
+            if (r.State == MouseState.OnBattery) wasCharging = false;
+            if (r.State != MouseState.Full || !wasCharging) return false;
+            wasCharging = false;
+            return true;
+        }
+    }
+
     static class Settings
     {
         const string Key = @"HKEY_CURRENT_USER\Software\Squeak";
@@ -647,6 +662,12 @@ namespace Squeak
                 return v is int && Array.IndexOf(WarnLevels, (int)v) >= 0 ? (int)v : Look.NormalLowAt;
             }
             set { Registry.SetValue(Key, "WarnAt", value, RegistryValueKind.DWord); }
+        }
+
+        public static bool TellWhenFull
+        {
+            get { object v = Registry.GetValue(Key, "TellWhenFull", 1); return !(v is int) || (int)v != 0; }
+            set { Registry.SetValue(Key, "TellWhenFull", value ? 1 : 0, RegistryValueKind.DWord); }
         }
 
         public static bool StartAtLogin
@@ -683,6 +704,7 @@ namespace Squeak
         readonly System.Windows.Forms.Timer soon = new System.Windows.Forms.Timer();
         readonly Queue<int> followUps = new Queue<int>();
         readonly LowWarning lowWarning = new LowWarning();
+        readonly FullMessage fullMessage = new FullMessage();
         readonly float scale;
 
         Reading shown;
@@ -771,10 +793,12 @@ namespace Squeak
                 item.Tag = level;
                 item.Click += delegate { Settings.WarnAt = chosen; UseWarnLevel(); UpdateTray(); Invalidate(); };
             }
+            ToolStripMenuItem full = new ToolStripMenuItem("Tell me when it's full");
             ToolStripMenuItem login = new ToolStripMenuItem("Start at login");
             menu.Items.Add("Check now", null, delegate { Check(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(warn);
+            menu.Items.Add(full);
             menu.Items.Add(login);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Version " + Program.Version + ", see updates", null, delegate { OpenReleases(); });
@@ -782,8 +806,9 @@ namespace Squeak
             menu.Items.Add("Exit", null, delegate { tray.Visible = false; Application.Exit(); });
             foreach (ToolStripItem item in menu.Items)
                 if (item is ToolStripMenuItem) item.Padding = new Padding(0, 3, 0, 3);
+            full.Click += delegate { Settings.TellWhenFull = !Settings.TellWhenFull; };
             login.Click += delegate { Settings.StartAtLogin = !Settings.StartAtLogin; };
-            menu.Opening += delegate { menu.Renderer = new MenuLook(Settings.DarkApps); login.Checked = Settings.StartAtLogin; };
+            menu.Opening += delegate { menu.Renderer = new MenuLook(Settings.DarkApps); full.Checked = Settings.TellWhenFull; login.Checked = Settings.StartAtLogin; };
             warn.DropDownOpening += delegate
             {
                 foreach (ToolStripMenuItem item in warn.DropDownItems) item.Checked = (int)item.Tag == Settings.WarnAt;
@@ -836,6 +861,9 @@ namespace Squeak
 
             if (lowWarning.ShouldWarn(r) && Settings.WarnAt > 0)
                 tray.ShowBalloonTip(10000, "Mouse battery at " + r.Percent + "%", r.TakesBatteries ? "Change it when you get a chance." : "Plug it in when you get a chance.", ToolTipIcon.Warning);
+
+            if (fullMessage.ShouldTell(r) && Settings.TellWhenFull)
+                tray.ShowBalloonTip(5000, "Mouse fully charged", "You can unplug it.", ToolTipIcon.Info);
 
             if (checkAgain) { checkAgain = false; Check(); }
         }

@@ -131,6 +131,14 @@ namespace Squeak
             Is("wording follows the level", "Low, plug it in", Look.Describe(MouseState.OnBattery, 30, DateTime.Now, false));
             Look.LowAt = Look.NormalLowAt;
 
+            FullMessage done = new FullMessage();
+            Is("quiet if already full", false, done.ShouldTell(At(MouseState.Full, 100)));
+            Is("quiet while charging", false, done.ShouldTell(At(MouseState.Charging, 99)));
+            Is("tells when it fills up", true, done.ShouldTell(At(MouseState.Full, 100)));
+            Is("tells once", false, done.ShouldTell(At(MouseState.Full, 100)));
+            done.ShouldTell(At(MouseState.Charging, 80)); done.ShouldTell(At(MouseState.OnBattery, 80));
+            Is("quiet if unplugged early", false, done.ShouldTell(At(MouseState.Full, 100)));
+
             if (args.Length > 0) DrawAll(args[0], args.Length > 1 ? args[1] : "Segoe UI");
             Console.WriteLine(passed + " passed, " + failed + " failed");
             return failed == 0 ? 0 : 1;
