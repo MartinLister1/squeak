@@ -215,26 +215,62 @@ namespace Squeak
             return -1;
         }
 
-        public static Reading Read(IList<IMousePort> ports, DateTime now, int waitMs)
+        const string AnyDongle = "HyperPolling mouse";
+
+        // Reads every mouse that is connected, one result for each.
+        public static List<Reading> ReadAll(IList<IMousePort> ports, DateTime now, int waitMs)
+        {
+            // The same mouse can be there twice, on its cable and its receiver.
+            List<string> names = new List<string>();
+            foreach (IMousePort p in ports) if (!names.Contains(p.Model.Name)) names.Add(p.Model.Name);
+
+            List<Reading> found = new List<Reading>();
+            bool answered = false;
+            foreach (string name in names)
+            {
+                Reading r = ReadOne(ports, name, now, waitMs);
+                answered |= r.Percent >= 0;
+                found.Add(r);
+            }
+
+            // A mouse on the HyperPolling dongle can also be there under its own
+            // name, on its cable or its old receiver. Only one of them answers.
+            if (answered && names.Contains(AnyDongle)) found.RemoveAll(delegate(Reading r) { return r.State == MouseState.Asleep; });
+            if (found.Count == 0) found.Add(new Reading(MouseState.NotFound, -1, null, now));
+            return found;
+        }
+
+        static Reading ReadOne(IList<IMousePort> ports, string name, DateTime now, int waitMs)
         {
             // The cable goes first. While it is plugged in, the receiver is
             // still there but the mouse no longer answers through it.
-            List<IMousePort> ordered = new List<IMousePort>();
-            foreach (IMousePort p in ports) if (p.Model.Wired) ordered.Add(p);
-            foreach (IMousePort p in ports) if (!p.Model.Wired) ordered.Add(p);
-            if (ordered.Count == 0) return new Reading(MouseState.NotFound, -1, null, now);
+            foreach (bool wired in new bool[] { true, false })
+                foreach (IMousePort p in ports)
+                {
+                    if (p.Model.Name != name || p.Model.Wired != wired) continue;
+                    int raw = Ask(p, GetLevel, waitMs);
+                    if (raw <= 0) continue;   // a sleeping mouse can answer with zero
+                    int percent = Math.Max(1, (int)Math.Round(raw * 100.0 / 255.0));
+                    bool plugged = p.Model.Wired || (!p.Model.TakesBatteries && Ask(p, GetCharging, waitMs) == 1);
+                    MouseState state = !plugged ? MouseState.OnBattery
+                        : percent >= 100 ? MouseState.Full : MouseState.Charging;
+                    return new Reading(state, percent, name, now) { TakesBatteries = p.Model.TakesBatteries };
+                }
+            return new Reading(MouseState.Asleep, -1, name, now);
+        }
 
-            foreach (IMousePort p in ordered)
+        // The icon has room for one mouse, so it shows the one with least left.
+        // A sleeping mouse only gets it when they are all asleep.
+        public static Reading Lowest(IList<Reading> all)
+        {
+            Reading best = all[0];
+            foreach (Reading r in all)
             {
-                int raw = Ask(p, GetLevel, waitMs);
-                if (raw <= 0) continue;   // a sleeping mouse can answer with zero
-                int percent = Math.Max(1, (int)Math.Round(raw * 100.0 / 255.0));
-                bool plugged = p.Model.Wired || (!p.Model.TakesBatteries && Ask(p, GetCharging, waitMs) == 1);
-                MouseState state = !plugged ? MouseState.OnBattery
-                    : percent >= 100 ? MouseState.Full : MouseState.Charging;
-                return new Reading(state, percent, p.Model.Name, now) { TakesBatteries = p.Model.TakesBatteries };
+                bool awake = r.State != MouseState.Asleep, bestAwake = best.State != MouseState.Asleep;
+                if (r.Percent < 0 || (bestAwake && !awake && best.Percent >= 0)) continue;
+                if (best.Percent < 0 || (awake && !bestAwake) || r.Percent < best.Percent) best = r;
             }
-            return new Reading(MouseState.Asleep, -1, ordered[0].Model.Name, now);
+            return best;
         }
     }
 
@@ -317,6 +353,14 @@ namespace Squeak
     }
 
     // ---------------------------------------------------------------- drawing
+
+    // Everything the panel shows.
+    sealed class View
+    {
+        public Reading Main;
+        public DateTime LastSeen;
+        public readonly List<Reading> Others = new List<Reading>();
+    }
 
     static class Look
     {
@@ -425,6 +469,19 @@ namespace Squeak
             using (SolidBrush b = new SolidBrush(c)) g.FillPath(b, p);
         }
 
+        // What you see when you hover. Windows allows 63 characters.
+        public static string Tooltip(View view, string what)
+        {
+            if (view.Main.Percent < 0) return what;
+            string text = (view.Others.Count > 0 ? view.Main.Name : "Mouse battery") + " " + view.Main.Percent + "%\n" + what;
+            foreach (Reading other in view.Others)
+            {
+                string line = other.Percent < 0 ? "" : "\n" + other.Name + " " + other.Percent + "%";
+                if (text.Length + line.Length <= 63) text += line;
+            }
+            return text.Length <= 63 ? text : text.Substring(0, 63);
+        }
+
         public static bool PluggedIn(MouseState state) { return state == MouseState.Charging || state == MouseState.Full; }
 
         // A lightning bolt that fills the given box. The corners sit on fifths
@@ -496,8 +553,19 @@ namespace Squeak
             return bmp;
         }
 
-        public static void DrawPanel(Graphics g, Size size, float scale, bool dark, Reading shown, DateTime lastSeen, string font)
+        const int PanelTop = 128, PanelLine = 21;
+
+        // The usual height, and a line more for each extra thing to say.
+        public static int PanelHeight(View view)
         {
+            int lines = view.Others.Count;
+            return PanelTop + (lines == 0 ? 0 : lines * PanelLine + 4);
+        }
+
+        public static void DrawPanel(Graphics g, Size size, float scale, bool dark, View view, string font)
+        {
+            Reading shown = view.Main;
+            DateTime lastSeen = view.LastSeen;
             Color back = dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.FromArgb(0xF9, 0xF9, 0xF9);
             Color ink = dark ? Color.White : Color.FromArgb(0x1B, 0x1B, 0x1B);
             Color soft = dark ? Color.FromArgb(0xC8, 0xC8, 0xC8) : Color.FromArgb(0x5A, 0x5A, 0x5A);
@@ -526,7 +594,7 @@ namespace Squeak
                 }
 
                 // The same mouse, filling up from the bottom like a battery.
-                float h = size.Height - pad * 2, w = (float)Math.Round(h * 0.71f);
+                float h = PanelTop * scale - pad * 2, w = (float)Math.Round(h * 0.71f);
                 RectangleF r = new RectangleF(size.Width - pad - w, pad, w, h);
                 using (MouseParts parts = new MouseParts(r, h * 0.37f, h * 0.05f, h * 0.03f, 2.5f * scale))
                 {
@@ -544,6 +612,15 @@ namespace Squeak
                 float middle = r.X + w / 2;
                 DrawWheel(g, middle, r.Y + h * 0.13f, 9 * scale, h * 0.17f, back);
                 DrawWheel(g, middle, r.Y + h * 0.13f + 2 * scale, 5 * scale, h * 0.17f - 4 * scale, soft);
+
+                float y = 118 * scale;
+                foreach (Reading other in view.Others)
+                {
+                    using (SolidBrush dot = new SolidBrush(Fill(other.State, other.Percent)))
+                        g.FillEllipse(dot, pad, y + 5 * scale, 8 * scale, 8 * scale);
+                    g.DrawString(other.Name + "  " + (other.Percent < 0 ? "asleep" : other.Percent + "%"), nameFont, inkBrush, pad + 15 * scale, y, f);
+                    y += PanelLine * scale;
+                }
             }
         }
     }
@@ -651,6 +728,18 @@ namespace Squeak
             set { Registry.SetValue(Key, "LastSeen", value.ToString("o", CultureInfo.InvariantCulture)); }
         }
 
+        // The last known level of each mouse, for while it sleeps.
+        public static int LastPercentOf(string name)
+        {
+            object v = Registry.GetValue(Key + @"\Mice", name ?? "", -1);
+            return v is int ? (int)v : -1;
+        }
+
+        public static void SetLastPercentOf(string name, int percent)
+        {
+            if (LastPercentOf(name) != percent) Registry.SetValue(Key + @"\Mice", name, percent, RegistryValueKind.DWord);
+        }
+
         public static readonly int[] WarnLevels = { 10, 15, 20, 30, 0 };
 
         // The level that gives a warning, or 0 for never.
@@ -703,13 +792,14 @@ namespace Squeak
         readonly System.Windows.Forms.Timer regular = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer soon = new System.Windows.Forms.Timer();
         readonly Queue<int> followUps = new Queue<int>();
-        readonly LowWarning lowWarning = new LowWarning();
-        readonly FullMessage fullMessage = new FullMessage();
+        readonly Dictionary<string, LowWarning> lowWarnings = new Dictionary<string, LowWarning>();
+        readonly Dictionary<string, FullMessage> fullMessages = new Dictionary<string, FullMessage>();
         readonly float scale;
 
-        Reading shown;
-        DateTime lastSeen;
+        View view = new View();
+        readonly Dictionary<string, DateTime> seen = new Dictionary<string, DateTime>();
         DateTime hiddenAt = DateTime.MinValue;
+        Rectangle area;
         Icon currentIcon;
         bool checking, checkAgain, allowShow;
 
@@ -730,8 +820,8 @@ namespace Squeak
             // Show the last known number straight away. The real one replaces
             // it a moment later.
             UseWarnLevel();
-            lastSeen = Settings.LastSeen;
-            shown = new Reading(MouseState.Unknown, Settings.LastPercent, null, lastSeen);
+            view.LastSeen = Settings.LastSeen;
+            view.Main = new Reading(MouseState.Unknown, Settings.LastPercent, null, view.LastSeen);
 
             tray.ContextMenuStrip = BuildMenu();
             tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) TogglePanel(); };
@@ -826,46 +916,67 @@ namespace Squeak
             checking = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                Reading r;
-                try { r = ReadMouse(null); }
-                catch (Exception) { r = new Reading(MouseState.NotFound, -1, null, DateTime.Now); }
-                try { BeginInvoke(new MethodInvoker(delegate { Apply(r); })); }
+                List<Reading> all;
+                try { all = ReadMice(null); }
+                catch (Exception) { all = new List<Reading>(); all.Add(new Reading(MouseState.NotFound, -1, null, DateTime.Now)); }
+                try { BeginInvoke(new MethodInvoker(delegate { Apply(all); })); }
                 catch (InvalidOperationException) { }   // closing down
             });
         }
 
-        static Reading ReadMouse(StringBuilder log)
+        static List<Reading> ReadMice(StringBuilder log)
         {
             List<IMousePort> ports = HidPort.OpenAll(log);
-            try { return Protocol.Read(ports, DateTime.Now, 40); }
+            try { return Protocol.ReadAll(ports, DateTime.Now, 40); }
             finally { foreach (IMousePort p in ports) p.Dispose(); }
         }
 
-        void Apply(Reading r)
+        void Apply(List<Reading> all)
         {
             checking = false;
-            if (r.Percent >= 0)
+            for (int i = 0; i < all.Count; i++)
             {
-                lastSeen = r.When;
-                if (r.Percent != Settings.LastPercent) Settings.LastPercent = r.Percent;
-                Settings.LastSeen = r.When;
+                Reading r = all[i];
+                if (r.Percent >= 0) { Settings.SetLastPercentOf(r.Name, r.Percent); seen[r.Name] = r.When; }
+                else if (r.State == MouseState.Asleep)
+                {
+                    // Asleep, so it is barely using power. Keep the last number.
+                    int last = Settings.LastPercentOf(r.Name);
+                    if (last < 0 && all.Count == 1) last = Settings.LastPercent;   // saved by an older version
+                    all[i] = new Reading(r.State, last, r.Name, r.When) { TakesBatteries = r.TakesBatteries };
+                }
             }
-            else if (r.State == MouseState.Asleep)
+
+            View next = new View();
+            next.Main = Protocol.Lowest(all);
+            if (next.Main.Name == null || !seen.TryGetValue(next.Main.Name, out next.LastSeen)) next.LastSeen = view.LastSeen;
+            foreach (Reading r in all) if (r != next.Main) next.Others.Add(r);
+            if (next.Main.State != MouseState.Asleep && next.Main.Percent >= 0)
             {
-                // Asleep, so it is barely using power. Keep the last number.
-                r = new Reading(r.State, Settings.LastPercent, r.Name, r.When) { TakesBatteries = r.TakesBatteries };
+                next.LastSeen = next.Main.When;
+                if (next.Main.Percent != Settings.LastPercent) Settings.LastPercent = next.Main.Percent;
+                Settings.LastSeen = next.LastSeen;
             }
-            shown = r;
+            view = next;
             UpdateTray();
+            if (Visible) PlacePanel();
             Invalidate();
 
-            if (lowWarning.ShouldWarn(r) && Settings.WarnAt > 0)
-                tray.ShowBalloonTip(10000, "Mouse battery at " + r.Percent + "%", r.TakesBatteries ? "Change it when you get a chance." : "Plug it in when you get a chance.", ToolTipIcon.Warning);
-
-            if (fullMessage.ShouldTell(r) && Settings.TellWhenFull)
-                tray.ShowBalloonTip(5000, "Mouse fully charged", "You can unplug it.", ToolTipIcon.Info);
-
+            foreach (Reading r in all) if (r.Name != null) Tell(r, all.Count > 1);
             if (checkAgain) { checkAgain = false; Check(); }
+        }
+
+        // Low and full messages. With two mice, they say which one.
+        void Tell(Reading r, bool several)
+        {
+            if (!lowWarnings.ContainsKey(r.Name)) { lowWarnings[r.Name] = new LowWarning(); fullMessages[r.Name] = new FullMessage(); }
+            string mouse = several ? r.Name : "Mouse";
+
+            if (lowWarnings[r.Name].ShouldWarn(r) && Settings.WarnAt > 0)
+                tray.ShowBalloonTip(10000, mouse + " battery at " + r.Percent + "%", r.TakesBatteries ? "Change it when you get a chance." : "Plug it in when you get a chance.", ToolTipIcon.Warning);
+
+            if (fullMessages[r.Name].ShouldTell(r) && Settings.TellWhenFull)
+                tray.ShowBalloonTip(5000, mouse + " fully charged", "You can unplug it.", ToolTipIcon.Info);
         }
 
         // Windows says when anything is plugged in or out. The mouse can take a
@@ -912,8 +1023,7 @@ namespace Squeak
             s.AppendLine(Environment.OSVersion + ", " + (IntPtr.Size * 8) + " bit");
             try
             {
-                Reading r = ReadMouse(s);
-                s.AppendLine("Result: " + r.State + ", " + r.Percent);
+                foreach (Reading r in ReadMice(s)) s.AppendLine("Result: " + (r.Name ?? "none") + ", " + r.State + ", " + r.Percent);
             }
             catch (Exception ex) { s.AppendLine(ex.ToString()); }
             try
@@ -929,7 +1039,7 @@ namespace Squeak
         void UpdateTray()
         {
             Icon icon;
-            using (Bitmap bmp = Look.TrayBitmap(SystemInformation.SmallIconSize.Width, shown.State, shown.Percent, UiFont))
+            using (Bitmap bmp = Look.TrayBitmap(SystemInformation.SmallIconSize.Width, view.Main.State, view.Main.Percent, UiFont))
             {
                 IntPtr h = bmp.GetHicon();
                 using (Icon temp = Icon.FromHandle(h)) icon = (Icon)temp.Clone();
@@ -939,8 +1049,8 @@ namespace Squeak
             if (currentIcon != null) currentIcon.Dispose();
             currentIcon = icon;
 
-            string what = Look.Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries);
-            tray.Text = shown.Percent < 0 ? what : "Mouse battery " + shown.Percent + "%\n" + what;
+            string what = Look.Describe(view.Main.State, view.Main.Percent, view.LastSeen, view.Main.TakesBatteries);
+            tray.Text = Look.Tooltip(view, what);
         }
 
         void TogglePanel()
@@ -951,13 +1061,20 @@ namespace Squeak
             ShowPanel();
         }
 
+        // Keeps the bottom right corner still when the height changes.
+        void PlacePanel()
+        {
+            int gap = (int)(12 * scale);
+            ClientSize = new Size(ClientSize.Width, (int)(Look.PanelHeight(view) * scale));
+            Location = new Point(area.Right - Width - gap, area.Bottom - Height - gap);
+        }
+
         void ShowPanel()
         {
             Check();
             // On the screen in use, which may not be the main one.
-            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            int gap = (int)(12 * scale);
-            Location = new Point(area.Right - Width - gap, area.Bottom - Height - gap);
+            area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            PlacePanel();
             Show();
             Native.SetForegroundWindow(Handle);
             Invalidate();
@@ -986,7 +1103,7 @@ namespace Squeak
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Look.DrawPanel(e.Graphics, ClientSize, scale, Settings.DarkApps, shown, lastSeen, UiFont);
+            Look.DrawPanel(e.Graphics, ClientSize, scale, Settings.DarkApps, view, UiFont);
         }
 
         protected override void Dispose(bool disposing)

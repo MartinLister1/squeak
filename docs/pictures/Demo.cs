@@ -1,6 +1,7 @@
 // Opens the real app with a made up battery level, so its picture can be taken.
 // Used by take.ps1. It is not part of the app people download.
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -38,7 +39,9 @@ namespace Squeak
             {
                 once.Stop();
                 Set(panel, "checkAgain", false);
-                Call(panel, "Apply", new Reading(state, percent, "DeathAdder V3 Pro", DateTime.Now));
+                List<Reading> all = new List<Reading>();
+                all.Add(new Reading(state, percent, "DeathAdder V3 Pro", DateTime.Now));
+                Call(panel, "Apply", all);
                 Set(panel, "checking", true);   // stops it looking for a real mouse
                 Call(panel, "ShowPanel");
             };

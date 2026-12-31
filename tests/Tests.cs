@@ -51,7 +51,8 @@ namespace Squeak
             Console.WriteLine("FAILED " + name + ": expected " + expected + ", got " + actual);
         }
 
-        static Reading Read(params IMousePort[] ports) { return Protocol.Read(new List<IMousePort>(ports), DateTime.Now, 0); }
+        static List<Reading> ReadAll(params IMousePort[] ports) { return Protocol.ReadAll(new List<IMousePort>(ports), DateTime.Now, 0); }
+        static Reading Read(params IMousePort[] ports) { return Protocol.Lowest(ReadAll(ports)); }
         static Reading At(MouseState s, int p) { return new Reading(s, p, null, DateTime.Now); }
 
         static int Main(string[] args)
@@ -131,6 +132,29 @@ namespace Squeak
             Is("wording follows the level", "Low, plug it in", Look.Describe(MouseState.OnBattery, 30, DateTime.Now, false));
             Look.LowAt = Look.NormalLowAt;
 
+            // More than one mouse.
+            List<Reading> two = ReadAll(new FakePort(0xB7, 200, 0), new FakePort(0x90, 79, 0));
+            Is("sees two mice", 2, two.Count);
+            Is("icon shows the lowest", "Naga Pro", Protocol.Lowest(two).Name);
+            Is("cable and receiver are one mouse", 1, ReadAll(new FakePort(0xB6, 90, 1), sleepy).Count);
+            FakePort sleepyNaga = new FakePort(0x90, 0, 0); sleepyNaga.Silent = true;
+            List<Reading> half = ReadAll(new FakePort(0xB7, 200, 0), sleepyNaga);
+            Is("a sleeping second mouse stays listed", 2, half.Count);
+            Is("a sleeping one does not take the icon", 78, Protocol.Lowest(half).Percent);
+            List<Reading> kept = new List<Reading>();
+            kept.Add(new Reading(MouseState.Asleep, 9, "Naga Pro", DateTime.Now)); kept.Add(At(MouseState.OnBattery, 60));
+            Is("nor with a number kept from before", 60, Protocol.Lowest(kept).Percent);
+            kept.Reverse();
+            Is("in either order", 60, Protocol.Lowest(kept).Percent);
+            FakePort quietDongle = new FakePort(0xB3, 0, 0); quietDongle.Silent = true;
+            Is("dongle and cable are one mouse", 1, ReadAll(quietDongle, new FakePort(0xB6, 90, 1)).Count);
+            Is("dongle and old receiver are one mouse", 1, ReadAll(sleepy, new FakePort(0xB3, 90, 0)).Count);
+            View both = new View(); both.Main = two[1]; both.Others.Add(two[0]);
+            Is("tooltip names both", "Naga Pro 31%\nGetting low\nDeathAdder V3 Pro 78%", Look.Tooltip(both, "Getting low"));
+            both.Main.Name = "Basilisk V3 Pro 35K Phantom Green";
+            Is("tooltip fits", true, Look.Tooltip(both, "Full, you can unplug it").Length <= 63);
+            Is("panel grows", true, Look.PanelHeight(both) > Look.PanelHeight(new View()));
+
             FullMessage done = new FullMessage();
             Is("quiet if already full", false, done.ShouldTell(At(MouseState.Full, 100)));
             Is("quiet while charging", false, done.ShouldTell(At(MouseState.Charging, 99)));
@@ -155,12 +179,18 @@ namespace Squeak
                         b.Save(Path.Combine(dir, "icon_" + size + "_" + i + ".png"), ImageFormat.Png);
             for (int i = 0; i < s.Length; i++)
                 foreach (bool dark in new bool[] { true, false })
-                    using (Bitmap b = new Bitmap(540, 256))
+                {
+                    View v = new View();
+                    v.Main = new Reading(s[i], p[i], p[i] < 0 ? null : "DeathAdder V3 Pro", DateTime.Now);
+                    v.LastSeen = DateTime.Now;
+                    if (i == 5) { v.Others.Add(new Reading(MouseState.OnBattery, 64, "Naga Pro", DateTime.Now)); v.Others.Add(new Reading(MouseState.Charging, 80, "Viper V2 Pro", DateTime.Now)); }
+                    using (Bitmap b = new Bitmap(540, 2 * Look.PanelHeight(v)))
                     using (Graphics g = Graphics.FromImage(b))
                     {
-                        Look.DrawPanel(g, b.Size, 2f, dark, new Reading(s[i], p[i], p[i] < 0 ? null : "DeathAdder V3 Pro", DateTime.Now), DateTime.Now, font);
+                        Look.DrawPanel(g, b.Size, 2f, dark, v, font);
                         b.Save(Path.Combine(dir, "panel_" + (dark ? "dark" : "light") + "_" + i + ".png"), ImageFormat.Png);
                     }
+                }
         }
     }
 }
