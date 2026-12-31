@@ -51,5 +51,10 @@ jobs:
       - name: Remove
         shell: pwsh
         run: |
-          winget uninstall --manifest winget --disable-interactivity
-          if ($LASTEXITCODE -ne 0) { throw "winget uninstall failed with $LASTEXITCODE" }
+          $out = winget uninstall --manifest winget --disable-interactivity --accept-source-agreements 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0) {
+            "::error title=winget uninstall ($code)::" + ($out.Trim() -replace "`r?`n", '%0A')
+            exit 1
+          }
