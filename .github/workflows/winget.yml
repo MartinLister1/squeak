@@ -1,0 +1,60 @@
+name: Winget
+# Checks the winget files, then installs, opens and removes Squeak with them.
+on:
+  push:
+    paths: ["winget/**", ".github/workflows/winget.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  winget:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the newest winget
+        shell: pwsh
+        run: |
+          Install-PSResource -Name Microsoft.WinGet.Client -TrustRepository -Quiet
+          Repair-WinGetPackageManager -Latest -Force
+          "::notice title=winget::$(winget --version)"
+      - name: Validate
+        shell: pwsh
+        run: |
+          $version = winget --version
+          $out = winget validate --manifest winget 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0) {
+            "::error title=winget validate $version ($code)::" + ($out.Trim() -replace "`r?`n", '%0A')
+            exit 1
+          }
+      - name: Install
+        shell: pwsh
+        run: |
+          winget settings --enable LocalManifestFiles
+          winget install --manifest winget --accept-source-agreements --accept-package-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "winget install failed with $LASTEXITCODE" }
+      - name: Open it by its command
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          # Start-Process would wait on the Windows box about downloaded files.
+          $start = [Diagnostics.ProcessStartInfo]::new((Get-Command squeak).Source)
+          $start.UseShellExecute = $false
+          $p = [Diagnostics.Process]::Start($start)
+          Start-Sleep 6
+          $p.Refresh()
+          if ($p.HasExited) { throw "Squeak closed by itself with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id
+          Start-Sleep 2
+      - name: Remove
+        shell: pwsh
+        run: |
+          $out = winget uninstall --manifest winget --disable-interactivity --accept-source-agreements 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0) {
+            "::error title=winget uninstall ($code)::" + ($out.Trim() -replace "`r?`n", '%0A')
+            exit 1
+          }
