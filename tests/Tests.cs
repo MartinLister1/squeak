@@ -51,7 +51,9 @@ namespace Squeak
             Console.WriteLine("FAILED " + name + ": expected " + expected + ", got " + actual);
         }
 
-        static Reading Read(params IMousePort[] ports) { return Protocol.Read(new List<IMousePort>(ports), DateTime.Now, 0); }
+        static List<Reading> ReadAll(params IMousePort[] ports) { return Protocol.ReadAll(new List<IMousePort>(ports), DateTime.Now, 0); }
+        static Reading On(int percent, DateTime when) { return new Reading(MouseState.OnBattery, percent, "Mouse", when); }
+        static Reading Read(params IMousePort[] ports) { return Protocol.Lowest(ReadAll(ports)); }
         static Reading At(MouseState s, int p) { return new Reading(s, p, null, DateTime.Now); }
 
         static int Main(string[] args)
@@ -131,6 +133,69 @@ namespace Squeak
             Is("wording follows the level", "Low, plug it in", Look.Describe(MouseState.OnBattery, 30, DateTime.Now, false));
             Look.LowAt = Look.NormalLowAt;
 
+            // More than one mouse.
+            List<Reading> two = ReadAll(new FakePort(0xB7, 200, 0), new FakePort(0x90, 79, 0));
+            Is("sees two mice", 2, two.Count);
+            Is("icon shows the lowest", "Naga Pro", Protocol.Lowest(two).Name);
+            Is("cable and receiver are one mouse", 1, ReadAll(new FakePort(0xB6, 90, 1), sleepy).Count);
+            FakePort sleepyNaga = new FakePort(0x90, 0, 0); sleepyNaga.Silent = true;
+            List<Reading> half = ReadAll(new FakePort(0xB7, 200, 0), sleepyNaga);
+            Is("a sleeping second mouse stays listed", 2, half.Count);
+            Is("a sleeping one does not take the icon", 78, Protocol.Lowest(half).Percent);
+            List<Reading> kept = new List<Reading>();
+            kept.Add(new Reading(MouseState.Asleep, 9, "Naga Pro", DateTime.Now)); kept.Add(At(MouseState.OnBattery, 60));
+            Is("nor with a number kept from before", 60, Protocol.Lowest(kept).Percent);
+            kept.Reverse();
+            Is("in either order", 60, Protocol.Lowest(kept).Percent);
+            FakePort quietDongle = new FakePort(0xB3, 0, 0); quietDongle.Silent = true;
+            Is("dongle and cable are one mouse", 1, ReadAll(quietDongle, new FakePort(0xB6, 90, 1)).Count);
+            Is("dongle and old receiver are one mouse", 1, ReadAll(sleepy, new FakePort(0xB3, 90, 0)).Count);
+            View both = new View(); both.Main = two[1]; both.Others.Add(two[0]);
+            Is("tooltip names both", "Naga Pro 31%\nGetting low\nDeathAdder V3 Pro 78%", Look.Tooltip(both, "Getting low"));
+            both.Main.Name = "Basilisk V3 Pro 35K Phantom Green";
+            Is("tooltip fits", true, Look.Tooltip(both, "Full, you can unplug it").Length <= 63);
+            Is("panel grows", true, Look.PanelHeight(both) > Look.PanelHeight(new View()));
+
+            // Time left.
+            DateTime day = new DateTime(2026, 12, 1, 9, 0, 0);
+            TimeLeft left = new TimeLeft();
+            left.Add(On(100, day));
+            Is("says nothing at first", null, left.Describe(100));
+            left.Add(On(97, day.AddDays(1)));
+            Is("nor after a small drop", null, left.Describe(97));
+            left.Add(On(80, day.AddDays(2)));
+            Is("ten percent a day", "About 8 days left", left.Describe(80));
+            left.Add(new Reading(MouseState.Asleep, 80, "Mouse", day.AddDays(3)));
+            Is("sleep changes nothing", "About 8 days left", left.Describe(80));
+            left = TimeLeft.Load(left.Save());
+            Is("survives a restart", "About 8 days left", left.Describe(80));
+            left.Add(new Reading(MouseState.Charging, 85, "Mouse", day.AddDays(4)));
+            left.Add(On(100, day.AddDays(5)));
+            Is("still knows after a charge", "About 10 days left", left.Describe(100));
+            left.Add(On(80, day.AddDays(6)));
+            Is("averages with the last charge", "About 5 days left", left.Describe(80));
+            Is("one day", "About a day left", left.Describe(17));
+            Is("less than a day", "Less than a day left", left.Describe(5));
+            left.Add(On(100, day.AddDays(7)));
+            Is("a charge it missed", "About 7 days left", left.Describe(100));
+            left.Add(On(90, day.AddDays(1)));
+            Is("clock moved back", "About 6 days left", left.Describe(90));
+            Is("ignores a broken save", null, TimeLeft.Load("a|b|c").Describe(50));
+            TimeLeft longLife = new TimeLeft();
+            longLife.Add(On(100, day)); longLife.Add(On(90, day.AddDays(20)));
+            Is("long life", "Over a month left", longLife.Describe(90));
+            TimeLeft burst = new TimeLeft();
+            burst.Add(On(100, day)); burst.Add(On(90, day.AddHours(3)));
+            Is("a few hours is too short", null, burst.Describe(90));
+
+            FullMessage done = new FullMessage();
+            Is("quiet if already full", false, done.ShouldTell(At(MouseState.Full, 100)));
+            Is("quiet while charging", false, done.ShouldTell(At(MouseState.Charging, 99)));
+            Is("tells when it fills up", true, done.ShouldTell(At(MouseState.Full, 100)));
+            Is("tells once", false, done.ShouldTell(At(MouseState.Full, 100)));
+            done.ShouldTell(At(MouseState.Charging, 80)); done.ShouldTell(At(MouseState.OnBattery, 80));
+            Is("quiet if unplugged early", false, done.ShouldTell(At(MouseState.Full, 100)));
+
             if (args.Length > 0) DrawAll(args[0], args.Length > 1 ? args[1] : "Segoe UI");
             Console.WriteLine(passed + " passed, " + failed + " failed");
             return failed == 0 ? 0 : 1;
@@ -147,12 +212,19 @@ namespace Squeak
                         b.Save(Path.Combine(dir, "icon_" + size + "_" + i + ".png"), ImageFormat.Png);
             for (int i = 0; i < s.Length; i++)
                 foreach (bool dark in new bool[] { true, false })
-                    using (Bitmap b = new Bitmap(540, 256))
+                {
+                    View v = new View();
+                    v.Main = new Reading(s[i], p[i], p[i] < 0 ? null : "DeathAdder V3 Pro", DateTime.Now);
+                    v.LastSeen = DateTime.Now;
+                    if (s[i] == MouseState.OnBattery) v.TimeLeft = "About " + (p[i] / 9 + 1) + " days left";
+                    if (i == 5) { v.Others.Add(new Reading(MouseState.OnBattery, 64, "Naga Pro", DateTime.Now)); v.Others.Add(new Reading(MouseState.Charging, 80, "Viper V2 Pro", DateTime.Now)); }
+                    using (Bitmap b = new Bitmap(540, 2 * Look.PanelHeight(v)))
                     using (Graphics g = Graphics.FromImage(b))
                     {
-                        Look.DrawPanel(g, b.Size, 2f, dark, new Reading(s[i], p[i], p[i] < 0 ? null : "DeathAdder V3 Pro", DateTime.Now), DateTime.Now, font);
+                        Look.DrawPanel(g, b.Size, 2f, dark, v, font);
                         b.Save(Path.Combine(dir, "panel_" + (dark ? "dark" : "light") + "_" + i + ".png"), ImageFormat.Png);
                     }
+                }
         }
     }
 }

@@ -11,6 +11,13 @@ See your Razer mouse battery percentage in the Windows system tray, next to the 
 The number sits inside a little mouse, and the colour tells you when to plug it in.
 
 <picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/taskbar-light.gif">
+  <img alt="Squeak on the Windows taskbar as the battery runs down from 82 to 9 percent, then charges to 100" src="docs/taskbar-dark.gif">
+</picture>
+
+It goes from green to amber to red, and blue while it charges:
+
+<picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/taskbar-light.png">
   <img alt="Squeak on the Windows taskbar at 82, 31 and 9 percent, and charging at 47 percent" src="docs/taskbar-dark.png">
 </picture>
@@ -27,7 +34,14 @@ The number sits inside a little mouse, and the colour tells you when to plug it 
 
 A small lightning bolt means the cable is plugged in. At 100% it stays green with the bolt, because there is nothing left to charge.
 
-It updates when you plug the cable in or out, and every 30 seconds the rest of the time. If the mouse is asleep it keeps the last number. It gives one warning when the battery gets to 20%. Right click the icon and use **Warn me at** to pick 10%, 15%, 20%, 30% or never. The red colour follows the level you pick.
+It updates when you plug the cable in or out, and every 30 seconds the rest of the time. If the mouse is asleep it keeps the last number. With more than one Razer mouse, the icon shows the one with least left and the panel lists the rest.
+
+After a day or two it also says roughly how long is left, such as "About 4 days left". It works that out from how you use the mouse, so it gets better with time.
+
+It gives one warning when the battery gets to 20%, and one message when a charge finishes. Right click the icon to change either:
+
+1. **Warn me at** takes 10%, 15%, 20%, 30% or never. The red colour follows the level you pick.
+2. **Tell me when it's full** turns the other message on or off.
 
 ## Which mice work
 
@@ -91,9 +105,11 @@ Squeak needs the USB receiver or the cable. It does not work over Bluetooth.
 ## Install
 
 1. Download `Squeak.exe` from the [Releases page](https://github.com/MartinLister1/squeak/releases/latest) and put it somewhere it can stay.
-2. Open it. Windows may warn you, because the file is not signed.
+2. Open it. Windows may warn you, because the file is [not signed yet](CODE_SIGNING.md).
 3. Click the up arrow by the clock and drag the icon onto the taskbar.
 4. Right click the icon and pick **Start at login**.
+
+To get a newer version, right click the icon and pick **see updates**, next to the version number. Exit Squeak, then replace the file.
 
 It needs Windows 10 or 11. You do not need Razer Synapse, and you do not need to install anything else.
 
@@ -101,7 +117,11 @@ To remove it, turn off **Start at login**, pick **Exit**, and delete the file. I
 
 ## Privacy
 
-Squeak never goes online. It asks the mouse for its battery level and whether it is charging, and nothing else.
+Squeak never goes online. It asks the mouse for its battery level and whether it is charging, and nothing else. **See updates** opens the releases page in your browser, only when you click it.
+
+## Code signing policy
+
+Squeak is not signed yet. [The code signing policy](CODE_SIGNING.md) says who approves releases and how signing will work.
 
 ## Build it yourself
 

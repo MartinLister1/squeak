@@ -1,4 +1,4 @@
-# Takes the taskbar pictures for the readme, in dark and light.
+# Takes the taskbar pictures and records the GIF for the readme, in dark and light.
 # Meant for a throwaway Windows machine: it changes the theme and restarts Explorer.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -21,6 +21,10 @@ function Set-Theme($light) {
     (New-Object -ComObject Shell.Application).MinimizeAll()
     Start-Sleep 2
 }
+
+# UK date and time on the taskbar clock. Explorer picks it up when it restarts.
+Set-Culture en-GB
+Set-TimeZone -Id 'GMT Standard Time'
 
 # Windows only offers to keep an icon on the taskbar once it has seen it.
 $p = Start-Demo OnBattery 82
@@ -46,4 +50,9 @@ foreach ($theme in 'dark', 'light') {
     }
     $draw.Dispose()
     $sheet.Save("$pwd\docs\taskbar-$theme.png", [Drawing.Imaging.ImageFormat]::Png)
+
+    $p = Start-Process .\SqueakDemo.exe -ArgumentList 'Tour', "$env:TEMP\tour-$theme" -PassThru
+    if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'The recording did not finish' }
+    python docs\pictures\gif.py "$env:TEMP\tour-$theme" "docs\taskbar-$theme.gif"
+    if ($LASTEXITCODE -ne 0) { throw 'The GIF was not made' }
 }
