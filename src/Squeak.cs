@@ -328,6 +328,8 @@ namespace Squeak
         static readonly Color Amber = Color.FromArgb(0xFF, 0xB9, 0x00);
         static readonly Color Red = Color.FromArgb(0xD1, 0x34, 0x38);
         static readonly Color Blue = Color.FromArgb(0x00, 0x78, 0xD4);
+        static readonly Color Yellow = Color.FromArgb(0xFF, 0xD8, 0x1F);   // the lightning bolt
+        static readonly Color Gold = Color.FromArgb(0xE5, 0xA5, 0x00);     // the same on a light background
         static readonly Color Grey = Color.FromArgb(0x6B, 0x6B, 0x6B);
 
         public static Color Fill(MouseState state, int percent)
@@ -425,7 +427,7 @@ namespace Squeak
         public static bool PluggedIn(MouseState state) { return state == MouseState.Charging || state == MouseState.Full; }
 
         // A lightning bolt that fills the given box. The corners sit on fifths
-        // and quarters, so in a box of 4 by 5 pixels they land on whole pixels.
+        // and quarters, so in a box of 4 by 5 they land on whole pixels.
         static void DrawBolt(Graphics g, RectangleF r, Color c)
         {
             float[] x = { 2, 4, 3, 4, 1, 0, 1, 0 }, y = { 0, 0, 2, 2, 5, 5, 3, 3 };
@@ -452,14 +454,15 @@ namespace Squeak
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             // On the cable, a bolt takes the place of the gap between the buttons.
+            // The buttons lose their lighter shade, so that yellow stands out.
             bool bolt = PluggedIn(state) && percent >= 0;
             using (MouseParts parts = new MouseParts(new RectangleF(0, 0, size, size), buttons - (roomy ? size / 32 : 0),
                 roomy ? size * 0.03f : 0, roomy ? size / 32 : 0, bolt ? 0 : slit))
-                parts.Fill(g, fill, Lighter(fill));
+                parts.Fill(g, fill, bolt ? fill : Lighter(fill));
             if (bolt)
             {
-                int boltW = 2 * (int)Math.Round(size / 8.0), boltH = buttons;
-                DrawBolt(g, new RectangleF((size - boltW) / 2, 0, boltW, boltH), Ink(fill));
+                int boltW = 2 * (int)Math.Round(size / 6.0), boltH = buttons;
+                DrawBolt(g, new RectangleF((size - boltW) / 2, 0, boltW, boltH), Yellow);
             }
 
             string text = percent < 0 ? "?" : percent.ToString(CultureInfo.InvariantCulture);
@@ -516,7 +519,7 @@ namespace Squeak
                 if (PluggedIn(shown.State))
                 {
                     float after = pad + g.MeasureString(big, bigFont, PointF.Empty, f).Width + 9 * scale;
-                    DrawBolt(g, new RectangleF(after, 47 * scale, 18 * scale, 27 * scale), Fill(shown.State, shown.Percent));
+                    DrawBolt(g, new RectangleF(after, 47 * scale, 18 * scale, 27 * scale), dark ? Yellow : Gold);
                 }
 
                 g.DrawString(Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries), stateFont, inkBrush, pad, 92 * scale, f);

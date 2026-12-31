@@ -3,7 +3,7 @@ name: Pictures
 on:
   push:
     branches-ignore: [main]
-    paths: ["docs/pictures/**"]
+    paths: ["docs/pictures/**", "src/Squeak.cs"]
   workflow_dispatch:
 permissions:
   contents: write
