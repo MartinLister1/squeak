@@ -24,6 +24,6 @@ Tags:
 - system-tray
 - taskbar
 ReleaseNotesUrl: https://github.com/MartinLister1/squeak/releases/tag/v1.0.0
-InstallationNotes: Press Win + R, type squeak and press Enter to open it. Then right click its icon by the clock and pick Start at login.
+InstallationNotes: Press Win + R, type squeak and press Enter to open it. Windows may ask you to confirm the first time. Then right click the icon by the clock and pick Start at login.
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

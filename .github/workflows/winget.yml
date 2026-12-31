@@ -9,6 +9,7 @@ permissions:
 jobs:
   winget:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Get the newest winget
@@ -38,11 +39,14 @@ jobs:
         shell: pwsh
         run: |
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-          $p = Start-Process (Get-Command squeak).Source -PassThru
+          # Start-Process would wait on the Windows box about downloaded files.
+          $start = [Diagnostics.ProcessStartInfo]::new((Get-Command squeak).Source)
+          $start.UseShellExecute = $false
+          $p = [Diagnostics.Process]::Start($start)
           Start-Sleep 6
-          $running = Get-Process -Name squeak -ErrorAction SilentlyContinue
-          if (-not $running) { throw 'Squeak did not stay open' }
-          $running | Stop-Process
+          $p.Refresh()
+          if ($p.HasExited) { throw "Squeak closed by itself with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id
           Start-Sleep 2
       - name: Remove
         shell: pwsh
