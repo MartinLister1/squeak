@@ -1,0 +1,27 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests\run.cmd shots
+        shell: cmd
+      - run: .\build.cmd
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Squeak
+          path: |
+            Squeak.exe
+            shots
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create ${{ github.ref_name }} Squeak.exe --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

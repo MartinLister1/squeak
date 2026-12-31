@@ -1,0 +1,782 @@
+// Squeak: shows your wireless mouse battery on the Windows taskbar.
+// MIT licence. Not affiliated with or endorsed by Razer.
+//
+// Written in C# 5 on purpose, so build.cmd can compile it with the compiler
+// that already ships inside Windows. Nothing else needs installing.
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+
+[assembly: AssemblyTitle("Squeak")]
+[assembly: AssemblyProduct("Squeak")]
+[assembly: AssemblyDescription("Mouse battery on your taskbar")]
+[assembly: AssemblyCopyright("Copyright 2026 Martin Lister. MIT licence.")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: TargetFramework(".NETFramework,Version=v4.7.2")]
+
+namespace Squeak
+{
+    // ---------------------------------------------------------------- reading
+
+    enum MouseState { Unknown, OnBattery, Charging, Full, Asleep, NotFound }
+
+    sealed class Reading
+    {
+        public MouseState State;
+        public int Percent;      // 0 to 100, or -1 when not known
+        public string Name;
+        public DateTime When;
+
+        public Reading(MouseState state, int percent, string name, DateTime when)
+        {
+            State = state; Percent = percent; Name = name; When = when;
+        }
+    }
+
+    // One supported mouse, as Windows sees it over the cable or the receiver.
+    sealed class Model
+    {
+        public readonly int ProductId;
+        public readonly string Name;
+        public readonly bool Wired;
+
+        public Model(int productId, string name, bool wired)
+        {
+            ProductId = productId; Name = name; Wired = wired;
+        }
+    }
+
+    static class Models
+    {
+        public const int VendorId = 0x1532;
+
+        // To add a mouse, look up its USB id in the OpenRazer project. Only add
+        // ones that use transaction id 0x1F there. Others need more work.
+        public static readonly Model[] All =
+        {
+            new Model(0x00B6, "DeathAdder V3 Pro", true),
+            new Model(0x00B7, "DeathAdder V3 Pro", false),
+            new Model(0x00C2, "DeathAdder V3 Pro", true),
+            new Model(0x00C3, "DeathAdder V3 Pro", false),
+        };
+
+        public static Model Find(int productId)
+        {
+            foreach (Model m in All) if (m.ProductId == productId) return m;
+            return null;
+        }
+    }
+
+    // A connected device that messages can be sent to. The tests use a fake one.
+    interface IMousePort : IDisposable
+    {
+        Model Model { get; }
+        bool Send(byte[] buffer);
+        bool Receive(byte[] buffer);
+    }
+
+    // The message format. Every message is 90 bytes, plus a leading zero that
+    // Windows wants. Offsets below include that leading zero.
+    static class Protocol
+    {
+        public const int BufferLength = 91;
+        const int Status = 1, Transaction = 2, Size = 6, Class = 7, Id = 8, Args = 9, Crc = 89;
+        const byte PowerClass = 0x07, GetLevel = 0x80, GetCharging = 0x84;
+        const byte Busy = 0x01, Ok = 0x02;
+
+        public static byte[] BuildRequest(byte commandClass, byte commandId)
+        {
+            byte[] b = new byte[BufferLength];
+            b[Transaction] = 0x1F;
+            b[Size] = 0x02;
+            b[Class] = commandClass;
+            b[Id] = commandId;
+            b[Crc] = Checksum(b);
+            return b;
+        }
+
+        public static byte Checksum(byte[] b)
+        {
+            byte crc = 0;
+            for (int i = 3; i < Crc; i++) crc ^= b[i];
+            return crc;
+        }
+
+        // Returns the value, or -1 if the mouse did not answer.
+        static int Ask(IMousePort port, byte commandId, int waitMs)
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                if (!port.Send(BuildRequest(PowerClass, commandId))) return -1;
+                for (int poll = 0; poll < 4; poll++)
+                {
+                    if (waitMs > 0) Thread.Sleep(waitMs);
+                    byte[] reply = new byte[BufferLength];
+                    if (!port.Receive(reply)) break;
+                    // Synapse talks to the mouse the same way, so make sure this
+                    // is the answer to our question and not to one of its own.
+                    bool ours = reply[Class] == PowerClass && reply[Id] == commandId;
+                    if (ours && reply[Status] == Busy) continue;
+                    if (ours && reply[Status] == Ok) return reply[Args + 1];
+                    break;
+                }
+            }
+            return -1;
+        }
+
+        public static Reading Read(IList<IMousePort> ports, DateTime now, int waitMs)
+        {
+            // The cable goes first. While it is plugged in, the receiver is
+            // still there but the mouse no longer answers through it.
+            List<IMousePort> ordered = new List<IMousePort>();
+            foreach (IMousePort p in ports) if (p.Model.Wired) ordered.Add(p);
+            foreach (IMousePort p in ports) if (!p.Model.Wired) ordered.Add(p);
+            if (ordered.Count == 0) return new Reading(MouseState.NotFound, -1, null, now);
+
+            foreach (IMousePort p in ordered)
+            {
+                int raw = Ask(p, GetLevel, waitMs);
+                if (raw <= 0) continue;   // a sleeping mouse can answer with zero
+                int percent = Math.Max(1, (int)Math.Round(raw * 100.0 / 255.0));
+                bool plugged = p.Model.Wired || Ask(p, GetCharging, waitMs) == 1;
+                MouseState state = !plugged ? MouseState.OnBattery
+                    : percent >= 100 ? MouseState.Full : MouseState.Charging;
+                return new Reading(state, percent, p.Model.Name, now);
+            }
+            return new Reading(MouseState.Asleep, -1, ordered[0].Model.Name, now);
+        }
+    }
+
+    // The Windows side: finds the mouse and passes messages to it.
+    sealed class HidPort : IMousePort
+    {
+        readonly SafeFileHandle handle;
+        readonly Model model;
+
+        HidPort(SafeFileHandle handle, Model model) { this.handle = handle; this.model = model; }
+
+        public Model Model { get { return model; } }
+        public bool Send(byte[] b) { return Native.HidD_SetFeature(handle, b, b.Length); }
+        public bool Receive(byte[] b) { return Native.HidD_GetFeature(handle, b, b.Length); }
+        public void Dispose() { handle.Dispose(); }
+
+        public static List<IMousePort> OpenAll(StringBuilder log)
+        {
+            List<IMousePort> found = new List<IMousePort>();
+            Guid hid;
+            Native.HidD_GetHidGuid(out hid);
+            IntPtr set = Native.SetupDiGetClassDevs(ref hid, IntPtr.Zero, IntPtr.Zero, 0x12);
+            if (set == new IntPtr(-1)) return found;
+            try
+            {
+                Native.InterfaceData data = new Native.InterfaceData();
+                data.Size = Marshal.SizeOf(typeof(Native.InterfaceData));
+                for (int i = 0; Native.SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref hid, i, ref data); i++)
+                {
+                    string path = GetPath(set, ref data);
+                    if (path == null || path.IndexOf("vid_1532", StringComparison.OrdinalIgnoreCase) < 0) continue;
+
+                    // Asking for no read or write access is what lets this work
+                    // while Windows itself is using the mouse.
+                    SafeFileHandle h = Native.CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                    if (h.IsInvalid) { h.Dispose(); continue; }
+
+                    Native.Attributes a = new Native.Attributes();
+                    a.Size = Marshal.SizeOf(typeof(Native.Attributes));
+                    bool gotIds = Native.HidD_GetAttributes(h, ref a);
+                    int length = gotIds ? FeatureLength(h) : 0;
+                    if (log != null)
+                        log.AppendLine(string.Format("Device {0:X4}:{1:X4}, message length {2}", a.VendorId, a.ProductId, length));
+
+                    Model m = gotIds && a.VendorId == Models.VendorId ? Models.Find(a.ProductId) : null;
+                    if (m != null && length == Protocol.BufferLength) found.Add(new HidPort(h, m));
+                    else h.Dispose();
+                }
+            }
+            finally { Native.SetupDiDestroyDeviceInfoList(set); }
+            return found;
+        }
+
+        static string GetPath(IntPtr set, ref Native.InterfaceData data)
+        {
+            int needed;
+            Native.SetupDiGetDeviceInterfaceDetail(set, ref data, IntPtr.Zero, 0, out needed, IntPtr.Zero);
+            if (needed <= 0) return null;
+            IntPtr buffer = Marshal.AllocHGlobal(needed);
+            try
+            {
+                Marshal.WriteInt32(buffer, IntPtr.Size == 8 ? 8 : 6);
+                if (!Native.SetupDiGetDeviceInterfaceDetail(set, ref data, buffer, needed, out needed, IntPtr.Zero)) return null;
+                return Marshal.PtrToStringUni(new IntPtr(buffer.ToInt64() + 4));
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+
+        static int FeatureLength(SafeFileHandle h)
+        {
+            IntPtr parsed;
+            if (!Native.HidD_GetPreparsedData(h, out parsed)) return 0;
+            try
+            {
+                Native.Caps caps;
+                return Native.HidP_GetCaps(parsed, out caps) == 0x00110000 ? caps.FeatureLength : 0;
+            }
+            finally { Native.HidD_FreePreparsedData(parsed); }
+        }
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    static class Look
+    {
+        public const int LowAt = 20, MiddleAt = 40;
+
+        static readonly Color Green = Color.FromArgb(0x1A, 0x8A, 0x3C);
+        static readonly Color Amber = Color.FromArgb(0xFF, 0xB9, 0x00);
+        static readonly Color Red = Color.FromArgb(0xD1, 0x34, 0x38);
+        static readonly Color Blue = Color.FromArgb(0x00, 0x78, 0xD4);
+        static readonly Color Grey = Color.FromArgb(0x6B, 0x6B, 0x6B);
+
+        public static Color Fill(MouseState state, int percent)
+        {
+            if (percent < 0) return Grey;
+            if (state == MouseState.Charging) return Blue;
+            if (state == MouseState.Full) return Green;
+            if (percent <= LowAt) return Red;
+            if (percent <= MiddleAt) return Amber;
+            return Green;
+        }
+
+        public static Color Ink(Color fill) { return fill == Amber ? Color.Black : Color.White; }
+
+        public static string Describe(MouseState state, int percent, DateTime lastSeen)
+        {
+            switch (state)
+            {
+                case MouseState.Charging: return "Charging";
+                case MouseState.Full: return "Full, you can unplug it";
+                case MouseState.Asleep:
+                    return percent < 0 ? "Asleep. Give it a wiggle" : "Asleep. Last checked " + lastSeen.ToString("HH:mm");
+                case MouseState.NotFound: return "Can't find your mouse";
+                case MouseState.Unknown: return "Checking";
+                default:
+                    if (percent <= LowAt) return "Low, plug it in";
+                    if (percent <= MiddleAt) return "Getting low";
+                    return "Good";
+            }
+        }
+
+        public static GraphicsPath Rounded(RectangleF r, float radius)
+        {
+            float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+            GraphicsPath p = new GraphicsPath();
+            if (d < 0.1f) { p.AddRectangle(r); return p; }
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        // The number fills the whole tile, because taskbar icons are tiny.
+        public static void DrawTile(Graphics g, RectangleF r, MouseState state, int percent, string font)
+        {
+            Color fill = Fill(state, percent);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            using (GraphicsPath tile = Rounded(r, r.Width * 0.2f))
+            using (SolidBrush brush = new SolidBrush(fill)) g.FillPath(brush, tile);
+
+            string text = percent < 0 ? "?" : percent.ToString(CultureInfo.InvariantCulture);
+            using (GraphicsPath path = new GraphicsPath())
+            using (FontFamily family = new FontFamily(font))
+            {
+                path.AddString(text, family, (int)FontStyle.Bold, 100, PointF.Empty, StringFormat.GenericTypographic);
+                RectangleF b = path.GetBounds();
+                float maxW = r.Width * (text.Length >= 3 ? 0.90f : 0.82f);
+                float maxH = (float)Math.Round(r.Height * 0.64f);
+                float sy = maxH / b.Height;
+                float sx = Math.Min(sy, maxW / b.Width);
+                sy = Math.Min(sy, sx * 1.35f);   // squeeze "100" a little, not a lot
+                float x = r.X + (r.Width - b.Width * sx) / 2;
+                float y = (float)Math.Round(r.Y + (r.Height - b.Height * sy) / 2);
+                using (Matrix m = new Matrix(sx, 0, 0, sy, x - b.X * sx, y - b.Y * sy)) path.Transform(m);
+                using (SolidBrush ink = new SolidBrush(Ink(fill))) g.FillPath(ink, path);
+            }
+        }
+
+        public static Bitmap TrayBitmap(int size, MouseState state, int percent, string font)
+        {
+            Bitmap bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+                DrawTile(g, new RectangleF(0, 0, size, size), state, percent, font);
+            return bmp;
+        }
+
+        public static void DrawPanel(Graphics g, Size size, float scale, bool dark, Reading shown, DateTime lastSeen, string font)
+        {
+            Color back = dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.FromArgb(0xF9, 0xF9, 0xF9);
+            Color ink = dark ? Color.White : Color.FromArgb(0x1B, 0x1B, 0x1B);
+            Color soft = dark ? Color.FromArgb(0xC8, 0xC8, 0xC8) : Color.FromArgb(0x5A, 0x5A, 0x5A);
+            Color track = dark ? Color.FromArgb(0x48, 0x48, 0x48) : Color.FromArgb(0xDC, 0xDC, 0xDC);
+            g.Clear(back);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+
+            float pad = 18 * scale;
+            string big = shown.Percent < 0 ? "?" : shown.Percent + "%";
+            using (Font nameFont = new Font(font, 13 * scale, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (Font bigFont = new Font(font, 38 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (Font stateFont = new Font(font, 14 * scale, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (SolidBrush inkBrush = new SolidBrush(ink))
+            using (SolidBrush softBrush = new SolidBrush(soft))
+            {
+                StringFormat f = StringFormat.GenericTypographic;
+                g.DrawString(shown.Name ?? "Mouse", nameFont, softBrush, pad, 16 * scale, f);
+                g.DrawString(big, bigFont, inkBrush, pad, 34 * scale, f);
+
+                float barY = 92 * scale, barH = 10 * scale, barW = size.Width - pad * 2;
+                using (GraphicsPath p = Rounded(new RectangleF(pad, barY, barW, barH), barH / 2))
+                using (SolidBrush b = new SolidBrush(track)) g.FillPath(b, p);
+                if (shown.Percent > 0)
+                {
+                    float w = Math.Max(barH, barW * shown.Percent / 100f);
+                    using (GraphicsPath p = Rounded(new RectangleF(pad, barY, w, barH), barH / 2))
+                    using (SolidBrush b = new SolidBrush(Fill(shown.State, shown.Percent))) g.FillPath(b, p);
+                }
+                g.DrawString(Describe(shown.State, shown.Percent, lastSeen), stateFont, inkBrush, pad, 113 * scale, f);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the app
+
+    // Decides when to warn, so each low spell gives one warning and not dozens.
+    sealed class LowWarning
+    {
+        bool warned;
+
+        public bool ShouldWarn(Reading r)
+        {
+            if (r.State == MouseState.Charging || r.State == MouseState.Full) { warned = false; return false; }
+            if (r.State != MouseState.OnBattery) return false;
+            if (r.Percent > Look.LowAt + 5) warned = false;
+            if (r.Percent > Look.LowAt || warned) return false;
+            warned = true;
+            return true;
+        }
+    }
+
+    static class Settings
+    {
+        const string Key = @"HKEY_CURRENT_USER\Software\Squeak";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        public static int LastPercent
+        {
+            get { object v = Registry.GetValue(Key, "LastPercent", -1); return v is int ? (int)v : -1; }
+            set { Registry.SetValue(Key, "LastPercent", value, RegistryValueKind.DWord); }
+        }
+
+        public static DateTime LastSeen
+        {
+            get
+            {
+                DateTime t;
+                return DateTime.TryParse(Registry.GetValue(Key, "LastSeen", "") as string, CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out t) ? t : DateTime.Now;
+            }
+            set { Registry.SetValue(Key, "LastSeen", value.ToString("o", CultureInfo.InvariantCulture)); }
+        }
+
+        public static bool WarnWhenLow
+        {
+            get { object v = Registry.GetValue(Key, "WarnWhenLow", 1); return !(v is int) || (int)v != 0; }
+            set { Registry.SetValue(Key, "WarnWhenLow", value ? 1 : 0, RegistryValueKind.DWord); }
+        }
+
+        public static bool StartAtLogin
+        {
+            get { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("Squeak") != null; }
+            set
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (value) k.SetValue("Squeak", "\"" + Application.ExecutablePath + "\" --quiet");
+                    else k.DeleteValue("Squeak", false);
+                }
+            }
+        }
+
+        public static bool DarkApps
+        {
+            get
+            {
+                object v = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);
+                return v is int && (int)v == 0;
+            }
+        }
+    }
+
+    sealed class Panel : Form
+    {
+        const string UiFont = "Segoe UI";
+        const int CheckEveryMs = 30000;
+
+        readonly bool quiet;
+        readonly NotifyIcon tray = new NotifyIcon();
+        readonly System.Windows.Forms.Timer regular = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer soon = new System.Windows.Forms.Timer();
+        readonly Queue<int> followUps = new Queue<int>();
+        readonly LowWarning lowWarning = new LowWarning();
+        readonly float scale;
+
+        Reading shown;
+        DateTime lastSeen;
+        DateTime hiddenAt = DateTime.MinValue;
+        Icon currentIcon;
+        bool checking, checkAgain, allowShow;
+
+        public Panel(bool quiet)
+        {
+            this.quiet = quiet;
+            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
+
+            Text = "Squeak";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+            DoubleBuffered = true;
+            ClientSize = new Size((int)(250 * scale), (int)(148 * scale));
+
+            // Show the last known number straight away. The real one replaces
+            // it a moment later.
+            lastSeen = Settings.LastSeen;
+            shown = new Reading(MouseState.Unknown, Settings.LastPercent, null, lastSeen);
+
+            tray.ContextMenuStrip = BuildMenu();
+            tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) TogglePanel(); };
+            tray.BalloonTipClicked += delegate { ShowPanel(); };
+            UpdateTray();
+            tray.Visible = true;
+
+            regular.Interval = CheckEveryMs;
+            regular.Tick += delegate { Check(); };
+            regular.Start();
+            soon.Tick += delegate { soon.Stop(); Check(); NextFollowUp(); };
+
+            SystemEvents.PowerModeChanged += OnPowerChange;
+            if (Settings.StartAtLogin) Settings.StartAtLogin = true;   // keeps the path right if the exe has moved
+        }
+
+        // Keeps the panel hidden at startup but still creates its window, which
+        // is what Windows tells about the cable being plugged in.
+        protected override void SetVisibleCore(bool value)
+        {
+            if (!allowShow)
+            {
+                allowShow = true;
+                if (!IsHandleCreated) CreateHandle();
+                base.SetVisibleCore(false);
+                Check();
+                if (!quiet) BeginInvoke(new MethodInvoker(ShowPanel));
+                return;
+            }
+            base.SetVisibleCore(value);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams p = base.CreateParams;
+                p.ExStyle |= 0x80;          // keep out of Alt+Tab
+                p.ClassStyle |= 0x20000;    // small shadow
+                return p;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try { int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception) { }
+        }
+
+        ContextMenuStrip BuildMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            ToolStripMenuItem warn = new ToolStripMenuItem("Warn me when it's low");
+            ToolStripMenuItem login = new ToolStripMenuItem("Start at login");
+            menu.Items.Add("Check now", null, delegate { Check(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(warn);
+            menu.Items.Add(login);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Copy details for a bug report", null, delegate { CopyDetails(); });
+            menu.Items.Add("Exit", null, delegate { tray.Visible = false; Application.Exit(); });
+            warn.Click += delegate { Settings.WarnWhenLow = !Settings.WarnWhenLow; };
+            login.Click += delegate { Settings.StartAtLogin = !Settings.StartAtLogin; };
+            menu.Opening += delegate { warn.Checked = Settings.WarnWhenLow; login.Checked = Settings.StartAtLogin; };
+            return menu;
+        }
+
+        // ---- checking the mouse
+
+        void Check()
+        {
+            if (checking) { checkAgain = true; return; }
+            checking = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Reading r;
+                try { r = ReadMouse(null); }
+                catch (Exception) { r = new Reading(MouseState.NotFound, -1, null, DateTime.Now); }
+                try { BeginInvoke(new MethodInvoker(delegate { Apply(r); })); }
+                catch (InvalidOperationException) { }   // closing down
+            });
+        }
+
+        static Reading ReadMouse(StringBuilder log)
+        {
+            List<IMousePort> ports = HidPort.OpenAll(log);
+            try { return Protocol.Read(ports, DateTime.Now, 40); }
+            finally { foreach (IMousePort p in ports) p.Dispose(); }
+        }
+
+        void Apply(Reading r)
+        {
+            checking = false;
+            if (r.Percent >= 0)
+            {
+                lastSeen = r.When;
+                if (r.Percent != Settings.LastPercent) Settings.LastPercent = r.Percent;
+                Settings.LastSeen = r.When;
+            }
+            else if (r.State == MouseState.Asleep)
+            {
+                // Asleep, so it is barely using power. Keep the last number.
+                r = new Reading(r.State, Settings.LastPercent, r.Name, r.When);
+            }
+            shown = r;
+            UpdateTray();
+            Invalidate();
+
+            if (lowWarning.ShouldWarn(r) && Settings.WarnWhenLow)
+                tray.ShowBalloonTip(10000, "Mouse battery at " + r.Percent + "%", "Plug it in when you get a chance.", ToolTipIcon.Warning);
+
+            if (checkAgain) { checkAgain = false; Check(); }
+        }
+
+        // Windows says when anything is plugged in or out. The mouse can take a
+        // second or two to settle, so look now and a few more times after.
+        void CheckNowAndSoon()
+        {
+            followUps.Clear();
+            foreach (int ms in new int[] { 150, 500, 1200, 2500 }) followUps.Enqueue(ms);
+            soon.Stop();
+            NextFollowUp();
+        }
+
+        void NextFollowUp()
+        {
+            if (followUps.Count == 0) return;
+            soon.Interval = followUps.Dequeue();
+            soon.Start();
+        }
+
+        void OnPowerChange(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode != PowerModes.Resume) return;
+            try { BeginInvoke(new MethodInvoker(CheckNowAndSoon)); } catch (InvalidOperationException) { }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0219) CheckNowAndSoon();                       // WM_DEVICECHANGE
+            else if (m.Msg == Program.ShowMessage && m.Msg != 0) ShowPanel();   // opened a second time
+            base.WndProc(ref m);
+        }
+
+        void CopyDetails()
+        {
+            StringBuilder s = new StringBuilder();
+            s.AppendLine("Squeak " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+            s.AppendLine(Environment.OSVersion + ", " + (IntPtr.Size * 8) + " bit");
+            try
+            {
+                Reading r = ReadMouse(s);
+                s.AppendLine("Result: " + r.State + ", " + r.Percent);
+            }
+            catch (Exception ex) { s.AppendLine(ex.ToString()); }
+            try
+            {
+                Clipboard.SetText(s.ToString());
+                tray.ShowBalloonTip(4000, "Copied", "Paste it into your bug report.", ToolTipIcon.Info);
+            }
+            catch (ExternalException) { }
+        }
+
+        // ---- showing it
+
+        void UpdateTray()
+        {
+            Icon icon;
+            using (Bitmap bmp = Look.TrayBitmap(SystemInformation.SmallIconSize.Width, shown.State, shown.Percent, UiFont))
+            {
+                IntPtr h = bmp.GetHicon();
+                using (Icon temp = Icon.FromHandle(h)) icon = (Icon)temp.Clone();
+                Native.DestroyIcon(h);
+            }
+            tray.Icon = icon;
+            if (currentIcon != null) currentIcon.Dispose();
+            currentIcon = icon;
+
+            string what = Look.Describe(shown.State, shown.Percent, lastSeen);
+            tray.Text = shown.Percent < 0 ? what : "Mouse battery " + shown.Percent + "%\n" + what;
+        }
+
+        void TogglePanel()
+        {
+            // Clicking the icon first closes an open panel, because the panel
+            // loses focus. Without this check the click would reopen it.
+            if (Visible || (DateTime.UtcNow - hiddenAt).TotalMilliseconds < 250) { Hide(); return; }
+            ShowPanel();
+        }
+
+        void ShowPanel()
+        {
+            Check();
+            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            int gap = (int)(12 * scale);
+            Location = new Point(area.Right - Width - gap, area.Bottom - Height - gap);
+            Show();
+            Native.SetForegroundWindow(Handle);
+            Invalidate();
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            if (Visible) { hiddenAt = DateTime.UtcNow; Hide(); }
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape) Hide();
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
+            tray.Visible = false;
+            base.OnFormClosing(e);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Look.DrawPanel(e.Graphics, ClientSize, scale, Settings.DarkApps, shown, lastSeen, UiFont);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                SystemEvents.PowerModeChanged -= OnPowerChange;
+                tray.Dispose(); regular.Dispose(); soon.Dispose();
+                if (currentIcon != null) currentIcon.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    static class Program
+    {
+        public static int ShowMessage;
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            bool first;
+            using (Mutex one = new Mutex(true, "Squeak.OnlyOne", out first))
+            {
+                ShowMessage = Native.RegisterWindowMessage("Squeak.Show");
+                if (!first)
+                {
+                    // Already running, so ask that copy to show itself.
+                    Native.AllowSetForegroundWindow(-1);
+                    Native.PostMessage(new IntPtr(0xFFFF), ShowMessage, IntPtr.Zero, IntPtr.Zero);
+                    return;
+                }
+                Native.SetProcessDPIAware();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new Panel(Array.IndexOf(args, "--quiet") >= 0));
+                GC.KeepAlive(one);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Windows
+
+    static class Native
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        public struct InterfaceData { public int Size; public Guid Class; public int Flags; public IntPtr Reserved; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Attributes { public int Size; public ushort VendorId, ProductId, Version; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Caps
+        {
+            public ushort Usage, UsagePage, InputLength, OutputLength, FeatureLength;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 27)] public ushort[] Rest;
+        }
+
+        [DllImport("hid.dll")] public static extern void HidD_GetHidGuid(out Guid guid);
+        [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool HidD_GetAttributes(SafeFileHandle h, ref Attributes a);
+        [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool HidD_GetPreparsedData(SafeFileHandle h, out IntPtr data);
+        [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool HidD_FreePreparsedData(IntPtr data);
+        [DllImport("hid.dll")] public static extern int HidP_GetCaps(IntPtr data, out Caps caps);
+        [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool HidD_SetFeature(SafeFileHandle h, [In] byte[] b, int length);
+        [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool HidD_GetFeature(SafeFileHandle h, [In, Out] byte[] b, int length);
+
+        [DllImport("setupapi.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr enumerator, IntPtr parent, int flags);
+        [DllImport("setupapi.dll")]
+        public static extern bool SetupDiEnumDeviceInterfaces(IntPtr set, IntPtr info, ref Guid g, int index, ref InterfaceData data);
+        [DllImport("setupapi.dll", CharSet = CharSet.Unicode)]
+        public static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr set, ref InterfaceData data, IntPtr detail, int size, out int needed, IntPtr info);
+        [DllImport("setupapi.dll")] public static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        public static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+
+        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int processId);
+        [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int RegisterWindowMessage(string name);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int message, IntPtr w, IntPtr l);
+        [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
+    }
+}
