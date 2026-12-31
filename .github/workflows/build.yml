@@ -13,6 +13,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: tests\run.cmd shots
         shell: cmd
+      - name: Check that it can find the newest release
+        run: Tests.exe online
+        shell: cmd
       - run: .\build.cmd
         shell: cmd
       - name: Check that it opens and shows its panel
@@ -28,6 +31,9 @@ jobs:
           '@
           if (-not [Win.Api]::IsWindowVisible([Win.Api]::FindWindow([NullString]::Value, 'Squeak'))) { throw 'The panel did not open' }
           Stop-Process -Id $p.Id
+      - name: Check that it only looks for updates when asked to
+        run: .\tests\updates.ps1
+        shell: powershell
       - uses: actions/upload-artifact@v4
         with:
           name: Squeak

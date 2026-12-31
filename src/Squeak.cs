@@ -11,10 +11,12 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -24,8 +26,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyProduct("Squeak")]
 [assembly: AssemblyDescription("Mouse battery on your taskbar")]
 [assembly: AssemblyCopyright("Copyright 2026 Martin Lister. MIT licence.")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace Squeak
@@ -789,6 +791,41 @@ namespace Squeak
         }
     }
 
+    // Looks for a newer version on GitHub. Only used if Check for updates is on,
+    // and it is the only part of Squeak that goes online. It asks for one
+    // address and sends nothing about the person, the PC or the mouse.
+    static class Updates
+    {
+        public const string Page = "https://github.com/MartinLister1/squeak/releases/latest";
+
+        // GitHub answers with the address of the newest release, which has the
+        // version in it. Nothing is downloaded.
+        public static Version Newest()
+        {
+            HttpWebRequest ask = (HttpWebRequest)WebRequest.Create(Page);
+            ask.Method = "HEAD";
+            ask.AllowAutoRedirect = false;
+            ask.UserAgent = "Squeak";
+            ask.Timeout = 15000;
+            using (WebResponse answer = ask.GetResponse()) return FromAddress(answer.Headers["Location"]);
+        }
+
+        public static Version FromAddress(string address)
+        {
+            Match m = Regex.Match(address ?? "", @"/releases/tag/v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})$");
+            return m.Success ? new Version(m.Groups[1].Value) : null;
+        }
+
+        public static bool IsNewer(string found, string mine)
+        {
+            Version v;
+            return Version.TryParse(found, out v) && v > new Version(mine);
+        }
+
+        // Once a day. A date in the future means the clock was wrong.
+        public static bool Due(DateTime last, DateTime now) { return last > now || now - last >= TimeSpan.FromDays(1); }
+    }
+
     static class Settings
     {
         const string Key = @"HKEY_CURRENT_USER\Software\Squeak";
@@ -849,6 +886,30 @@ namespace Squeak
             set { Registry.SetValue(Key, "TellWhenFull", value ? 1 : 0, RegistryValueKind.DWord); }
         }
 
+        public static bool CheckForUpdates
+        {
+            get { object v = Registry.GetValue(Key, "CheckForUpdates", 0); return v is int && (int)v == 1; }
+            set { Registry.SetValue(Key, "CheckForUpdates", value ? 1 : 0, RegistryValueKind.DWord); }
+        }
+
+        public static DateTime LastUpdateCheck
+        {
+            get
+            {
+                DateTime t;
+                return DateTime.TryParse(Registry.GetValue(Key, "LastUpdateCheck", "") as string, CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out t) ? t : DateTime.MinValue;
+            }
+            set { Registry.SetValue(Key, "LastUpdateCheck", value.ToString("o", CultureInfo.InvariantCulture)); }
+        }
+
+        // The newest version there has been a message about.
+        public static string ToldAbout
+        {
+            get { return Registry.GetValue(Key, "ToldAbout", "") as string ?? ""; }
+            set { Registry.SetValue(Key, "ToldAbout", value); }
+        }
+
         public static bool StartAtLogin
         {
             get { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("Squeak") != null; }
@@ -891,6 +952,8 @@ namespace Squeak
         readonly Dictionary<string, DateTime> seen = new Dictionary<string, DateTime>();
         DateTime hiddenAt = DateTime.MinValue;
         Rectangle area;
+        bool messageIsUpdate, lookingForUpdate;
+        DateTime nextUpdateTry = DateTime.MinValue;
         Icon currentIcon;
         bool checking, checkAgain, allowShow;
 
@@ -916,12 +979,16 @@ namespace Squeak
 
             tray.ContextMenuStrip = BuildMenu();
             tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) TogglePanel(); };
-            tray.BalloonTipClicked += delegate { ShowPanel(); };
+            tray.BalloonTipClicked += delegate { if (messageIsUpdate) OpenReleases(); else ShowPanel(); };
             UpdateTray();
             tray.Visible = true;
 
             regular.Interval = CheckEveryMs;
-            regular.Tick += delegate { Check(); };
+            regular.Tick += delegate
+            {
+                Check();
+                if (Settings.CheckForUpdates && DateTime.Now >= nextUpdateTry && Updates.Due(Settings.LastUpdateCheck, DateTime.Now)) LookForUpdate(false);
+            };
             regular.Start();
             soon.Tick += delegate { soon.Stop(); Check(); NextFollowUp(); };
 
@@ -976,20 +1043,36 @@ namespace Squeak
             }
             ToolStripMenuItem full = new ToolStripMenuItem("Tell me when it's full");
             ToolStripMenuItem login = new ToolStripMenuItem("Start at login");
+            ToolStripMenuItem updates = new ToolStripMenuItem("Check for updates");
             menu.Items.Add("Check now", null, delegate { Check(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(warn);
             menu.Items.Add(full);
             menu.Items.Add(login);
+            menu.Items.Add(updates);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Version " + Program.Version + ", see updates", null, delegate { OpenReleases(); });
+            ToolStripItem version = menu.Items.Add("", null, delegate { OpenReleases(); });
             menu.Items.Add("Copy details for a bug report", null, delegate { CopyDetails(); });
             menu.Items.Add("Exit", null, delegate { tray.Visible = false; Application.Exit(); });
             foreach (ToolStripItem item in menu.Items)
                 if (item is ToolStripMenuItem) item.Padding = new Padding(0, 3, 0, 3);
             full.Click += delegate { Settings.TellWhenFull = !Settings.TellWhenFull; };
             login.Click += delegate { Settings.StartAtLogin = !Settings.StartAtLogin; };
-            menu.Opening += delegate { menu.Renderer = new MenuLook(Settings.DarkApps); full.Checked = Settings.TellWhenFull; login.Checked = Settings.StartAtLogin; };
+            updates.Click += delegate
+            {
+                Settings.CheckForUpdates = !Settings.CheckForUpdates;
+                if (Settings.CheckForUpdates) LookForUpdate(true);
+            };
+            menu.Opening += delegate
+            {
+                menu.Renderer = new MenuLook(Settings.DarkApps);
+                full.Checked = Settings.TellWhenFull;
+                login.Checked = Settings.StartAtLogin;
+                updates.Checked = Settings.CheckForUpdates;
+                version.Text = Updates.IsNewer(Settings.ToldAbout, Program.Version)
+                    ? "Get version " + Settings.ToldAbout + ", you have " + Program.Version
+                    : "Version " + Program.Version + ", see releases";
+            };
             warn.DropDownOpening += delegate
             {
                 foreach (ToolStripMenuItem item in warn.DropDownItems) item.Checked = (int)item.Tag == Settings.WarnAt;
@@ -1070,6 +1153,12 @@ namespace Squeak
             return t;
         }
 
+        void Say(int ms, string title, string text, ToolTipIcon icon, bool update = false)
+        {
+            messageIsUpdate = update;
+            tray.ShowBalloonTip(ms, title, text, icon);
+        }
+
         // Low and full messages. With two mice, they say which one.
         void Tell(Reading r, bool several)
         {
@@ -1077,10 +1166,10 @@ namespace Squeak
             string mouse = several ? r.Name : "Mouse";
 
             if (lowWarnings[r.Name].ShouldWarn(r) && Settings.WarnAt > 0)
-                tray.ShowBalloonTip(10000, mouse + " battery at " + r.Percent + "%", r.TakesBatteries ? "Change it when you get a chance." : "Plug it in when you get a chance.", ToolTipIcon.Warning);
+                Say(10000, mouse + " battery at " + r.Percent + "%", r.TakesBatteries ? "Change it when you get a chance." : "Plug it in when you get a chance.", ToolTipIcon.Warning);
 
             if (fullMessages[r.Name].ShouldTell(r) && Settings.TellWhenFull)
-                tray.ShowBalloonTip(5000, mouse + " fully charged", "You can unplug it.", ToolTipIcon.Info);
+                Say(5000, mouse + " fully charged", "You can unplug it.", ToolTipIcon.Info);
         }
 
         // Windows says when anything is plugged in or out. The mouse can take a
@@ -1113,10 +1202,50 @@ namespace Squeak
             base.WndProc(ref m);
         }
 
-        // Squeak itself never goes online. This opens the page in the browser.
+        // ---- updates
+
+        // asked is true when it was just turned on, so there is always an answer.
+        void LookForUpdate(bool asked)
+        {
+            if (lookingForUpdate) return;
+            lookingForUpdate = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Version newest = null;
+                try { newest = Updates.Newest(); }
+                catch (Exception) { }   // offline, or GitHub is down
+                try { BeginInvoke(new MethodInvoker(delegate { TellUpdate(newest, asked); })); }
+                catch (InvalidOperationException) { }   // closing down
+            });
+        }
+
+        void TellUpdate(Version newest, bool asked)
+        {
+            lookingForUpdate = false;
+            if (!Settings.CheckForUpdates) return;   // turned off again while it looked
+            if (newest == null)
+            {
+                nextUpdateTry = DateTime.Now.AddHours(1);
+                if (asked) Say(5000, "Could not reach GitHub", "Squeak will try again in an hour.", ToolTipIcon.Info);
+                return;
+            }
+            Settings.LastUpdateCheck = DateTime.Now;
+            string found = newest.ToString();
+            if (!Updates.IsNewer(found, Program.Version))
+            {
+                if (asked) Say(5000, "You have the newest version", "Squeak will look again once a day.", ToolTipIcon.Info);
+            }
+            else if (asked || Settings.ToldAbout != found)
+            {
+                Settings.ToldAbout = found;
+                Say(10000, "Squeak " + found + " is out", "Click here to see what is new and download it.", ToolTipIcon.Info, true);
+            }
+        }
+
+        // Opens the page in the browser.
         static void OpenReleases()
         {
-            try { Process.Start("https://github.com/MartinLister1/squeak/releases/latest"); }
+            try { Process.Start(Updates.Page); }
             catch (System.ComponentModel.Win32Exception) { }   // no browser set up
         }
 
@@ -1133,7 +1262,7 @@ namespace Squeak
             try
             {
                 Clipboard.SetText(s.ToString());
-                tray.ShowBalloonTip(4000, "Copied", "Paste it into your bug report.", ToolTipIcon.Info);
+                Say(4000, "Copied", "Paste it into your bug report.", ToolTipIcon.Info);
             }
             catch (ExternalException) { }
         }

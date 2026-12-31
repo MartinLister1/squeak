@@ -22,7 +22,7 @@ Each release is approved by hand before it is signed.
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-Squeak has no network code. **See updates** in the menu opens the releases page in your browser, and only when you click it.
+Squeak never goes online unless you turn on **Check for updates**, which is off to begin with. It then asks GitHub for the newest version number once a day, and sends nothing about you, your PC or your mouse. GitHub can see your IP address, as any website can. Turn it off in the same menu.
 
 ## What it changes on your PC
 
