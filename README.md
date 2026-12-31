@@ -11,6 +11,13 @@ See your Razer mouse battery percentage in the Windows system tray, next to the 
 The number sits inside a little mouse, and the colour tells you when to plug it in.
 
 <picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/taskbar-light.gif">
+  <img alt="Squeak on the Windows taskbar as the battery runs down from 82 to 9 percent, then charges to 100" src="docs/taskbar-dark.gif">
+</picture>
+
+It goes from green to amber to red, and blue while it charges:
+
+<picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/taskbar-light.png">
   <img alt="Squeak on the Windows taskbar at 82, 31 and 9 percent, and charging at 47 percent" src="docs/taskbar-dark.png">
 </picture>
