@@ -23,8 +23,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyProduct("Squeak")]
 [assembly: AssemblyDescription("Mouse battery on your taskbar")]
 [assembly: AssemblyCopyright("Copyright 2026 Martin Lister. MIT licence.")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace Squeak
@@ -328,6 +328,8 @@ namespace Squeak
         static readonly Color Amber = Color.FromArgb(0xFF, 0xB9, 0x00);
         static readonly Color Red = Color.FromArgb(0xD1, 0x34, 0x38);
         static readonly Color Blue = Color.FromArgb(0x00, 0x78, 0xD4);
+        static readonly Color Yellow = Color.FromArgb(0xFF, 0xE7, 0x8A);   // the lightning bolt, kept soft
+        static readonly Color Gold = Color.FromArgb(0xD9, 0xA0, 0x1E);     // the same on a light background
         static readonly Color Grey = Color.FromArgb(0x6B, 0x6B, 0x6B);
 
         public static Color Fill(MouseState state, int percent)
@@ -422,6 +424,18 @@ namespace Squeak
             using (SolidBrush b = new SolidBrush(c)) g.FillPath(b, p);
         }
 
+        public static bool PluggedIn(MouseState state) { return state == MouseState.Charging || state == MouseState.Full; }
+
+        // A lightning bolt that fills the given box. The corners sit on fifths
+        // and quarters, so in a box of 4 by 5 they land on whole pixels.
+        static void DrawBolt(Graphics g, RectangleF r, Color c)
+        {
+            float[] x = { 2, 4, 3, 4, 1, 0, 1, 0 }, y = { 0, 0, 2, 2, 5, 5, 3, 3 };
+            PointF[] points = new PointF[x.Length];
+            for (int i = 0; i < x.Length; i++) points[i] = new PointF(r.X + r.Width * x[i] / 4, r.Y + r.Height * y[i] / 5);
+            using (SolidBrush b = new SolidBrush(c)) g.FillPolygon(b, points);
+        }
+
         static Color Lighter(Color c, float t = 0.28f)
         {
             return Color.FromArgb(c.R + (int)((255 - c.R) * t), c.G + (int)((255 - c.G) * t), c.B + (int)((255 - c.B) * t));
@@ -439,9 +453,17 @@ namespace Squeak
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            // On the cable, a bolt takes the place of the gap between the buttons.
+            // The buttons lose most of their lighter shade, so it can stay small and pale.
+            bool bolt = PluggedIn(state) && percent >= 0;
             using (MouseParts parts = new MouseParts(new RectangleF(0, 0, size, size), buttons - (roomy ? size / 32 : 0),
-                roomy ? size * 0.03f : 0, roomy ? size / 32 : 0, slit))
-                parts.Fill(g, fill, Lighter(fill));
+                roomy ? size * 0.03f : 0, roomy ? size / 32 : 0, bolt ? 0 : slit))
+                parts.Fill(g, fill, Lighter(fill, bolt ? 0.08f : 0.28f));
+            if (bolt)
+            {
+                int boltW = 2 * (int)Math.Round(size / 8.0), boltH = buttons;
+                DrawBolt(g, new RectangleF((size - boltW) / 2, 0, boltW, boltH), Yellow);
+            }
 
             string text = percent < 0 ? "?" : percent.ToString(CultureInfo.InvariantCulture);
             // Three digits only fit in a narrower font. It is part of Windows 10
@@ -494,8 +516,13 @@ namespace Squeak
                 StringFormat f = StringFormat.GenericTypographic;
                 g.DrawString(shown.Name ?? "Mouse", nameFont, softBrush, pad, 16 * scale, f);
                 g.DrawString(big, bigFont, inkBrush, pad, 34 * scale, f);
-
-                g.DrawString(Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries), stateFont, inkBrush, pad, 92 * scale, f);
+                string words = Describe(shown.State, shown.Percent, lastSeen, shown.TakesBatteries);
+                g.DrawString(words, stateFont, inkBrush, pad, 92 * scale, f);
+                if (PluggedIn(shown.State))
+                {
+                    float after = pad + g.MeasureString(words, stateFont, PointF.Empty, f).Width + 6 * scale;
+                    DrawBolt(g, new RectangleF(after, 95.5f * scale, 8 * scale, 12 * scale), dark ? Yellow : Gold);
+                }
 
                 // The same mouse, filling up from the bottom like a battery.
                 float h = size.Height - pad * 2, w = (float)Math.Round(h * 0.71f);

@@ -118,6 +118,10 @@ namespace Squeak
             Is("not while charging", false, w.ShouldWarn(At(MouseState.Charging, 19)));
             Is("warns again after a charge", true, w.ShouldWarn(At(MouseState.OnBattery, 20)));
 
+            Is("bolt while charging", true, Look.PluggedIn(MouseState.Charging));
+            Is("bolt when full on the cable", true, Look.PluggedIn(MouseState.Full));
+            Is("no bolt at 100 off the cable", false, Look.PluggedIn(Read(new FakePort(0xB7, 255, 0)).State));
+
             // Someone who picks 30% gets the red colour and the warning at 30%.
             Look.LowAt = 30;
             LowWarning early = new LowWarning();
