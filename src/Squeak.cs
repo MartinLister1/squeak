@@ -26,8 +26,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyProduct("Squeak")]
 [assembly: AssemblyDescription("Mouse battery on your taskbar")]
 [assembly: AssemblyCopyright("Copyright 2026 Martin Lister. MIT licence.")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace Squeak
@@ -703,47 +703,84 @@ namespace Squeak
     }
 
     // Learns how fast a mouse uses its battery and works out what is left.
-    // It counts whole days, so nights and days off are part of it.
+    // Days count everything, so nights and days off are part of it. Hours
+    // count only the time the mouse is awake.
     sealed class TimeLeft
     {
         const int EnoughDrop = 5;        // percent
-        const double EnoughDays = 0.5;
+        const double EnoughDays = 0.5, EnoughHours = 3;
 
         DateTime started = DateTime.MinValue, changed;
         int from, last;
         double before;                   // percent a day, from earlier charges
 
+        int used;                        // percent used while Squeak was running
+        double awake, awakeThen;         // hours awake, now and when the percent last changed
+        double beforeHour;               // percent an hour, from earlier charges
+        DateTime lastAwake = DateTime.MinValue;
+        bool wasClosed;                  // no idea how long it was awake before this
+
         public void Add(Reading r)
         {
             if (Look.PluggedIn(r.State)) { Finish(); return; }
-            if (r.State != MouseState.OnBattery) return;
+            if (r.State != MouseState.OnBattery) { lastAwake = DateTime.MinValue; return; }
 
             bool running = started != DateTime.MinValue;
             if (running && (r.Percent > last + 3 || r.When < changed)) { Finish(); running = false; }   // charged while Squeak was closed
             if (!running) { started = changed = r.When; from = last = r.Percent; }
-            else if (r.Percent != last) { changed = r.When; last = r.Percent; }
+
+            // Squeak looks every 30 seconds. A longer gap means the PC was off.
+            TimeSpan gap = r.When - lastAwake;
+            if (lastAwake != DateTime.MinValue && gap > TimeSpan.Zero && gap < TimeSpan.FromMinutes(2)) awake += gap.TotalHours;
+            lastAwake = r.When;
+
+            if (r.Percent != last)
+            {
+                if (!wasClosed) used += last - r.Percent;
+                awakeThen = awake;
+                changed = r.When;
+                last = r.Percent;
+            }
+            wasClosed = false;
         }
 
         void Finish()
         {
             before = PerDay();
-            started = DateTime.MinValue;
+            beforeHour = PerHour();
+            started = lastAwake = DateTime.MinValue;
+            used = 0;
+            awake = awakeThen = 0;
         }
 
         double PerDay()
         {
             if (started == DateTime.MinValue) return before;
-            double days = (changed - started).TotalDays;
-            if (from - last < EnoughDrop || days < EnoughDays) return before;
-            double now = (from - last) / days;
-            return before > 0 ? (before + now) / 2 : now;
+            return Rate(from - last, (changed - started).TotalDays, EnoughDays, before);
+        }
+
+        double PerHour() { return Rate(used, awakeThen, EnoughHours, beforeHour); }
+
+        // Averaged with earlier charges, so one odd day does not swing it.
+        static double Rate(int drop, double time, double enough, double earlier)
+        {
+            if (drop < EnoughDrop || time < enough) return earlier;
+            return earlier > 0 ? (earlier + drop / time) / 2 : drop / time;
         }
 
         // Null until there is enough to go on.
         public string Describe(int percent)
         {
+            if (percent < 0) return null;
+            string days = Days(percent), hours = Hours(percent);
+            if (hours == null) return days;
+            return days == null ? "About " + hours + " left" : days + ", " + hours;
+        }
+
+        string Days(int percent)
+        {
             double rate = PerDay();
-            if (rate <= 0 || percent < 0) return null;
+            if (rate <= 0) return null;
             double days = percent / rate;
             if (days < 1) return "Less than a day left";
             if (days > 31) return "Over a month left";
@@ -751,29 +788,45 @@ namespace Squeak
             return whole == 1 ? "About a day left" : "About " + whole + " days left";
         }
 
+        string Hours(int percent)
+        {
+            double rate = PerHour();
+            if (rate <= 0) return null;
+            double hours = percent / rate;
+            int whole = hours > 20 ? (int)Math.Round(hours / 5) * 5 : Math.Max(1, (int)Math.Round(hours));
+            return whole == 1 ? "1 hour of use" : whole + " hours of use";
+        }
+
         public string Save()
         {
             CultureInfo c = CultureInfo.InvariantCulture;
-            return string.Join("|", started.ToString("o", c), changed.ToString("o", c), from.ToString(c), last.ToString(c), before.ToString("R", c));
+            return string.Join("|", started.ToString("o", c), changed.ToString("o", c), from.ToString(c), last.ToString(c), before.ToString("R", c),
+                used.ToString(c), awake.ToString("F1", c), awakeThen.ToString("F2", c), beforeHour.ToString("R", c));
         }
 
         public static TimeLeft Load(string saved)
         {
             TimeLeft t = new TimeLeft();
             string[] p = (saved ?? "").Split('|');
-            CultureInfo c = CultureInfo.InvariantCulture;
             DateTime started, changed;
-            int from, last;
-            double before;
-            if (p.Length == 5 && DateTime.TryParse(p[0], c, DateTimeStyles.RoundtripKind, out started)
-                && DateTime.TryParse(p[1], c, DateTimeStyles.RoundtripKind, out changed)
-                && int.TryParse(p[2], NumberStyles.Integer, c, out from) && int.TryParse(p[3], NumberStyles.Integer, c, out last)
-                && double.TryParse(p[4], NumberStyles.Float, c, out before))
+            int from, last, used;
+            double before, awake, awakeThen, beforeHour;
+            if (p.Length < 5 || !Read(p[0], out started) || !Read(p[1], out changed) || !Read(p[2], out from)
+                || !Read(p[3], out last) || !Read(p[4], out before)) return t;
+            t.started = started; t.changed = changed; t.from = from; t.last = last; t.before = before;
+            t.wasClosed = true;
+
+            // Versions before 1.4.0 did not count hours.
+            if (p.Length == 9 && Read(p[5], out used) && Read(p[6], out awake) && Read(p[7], out awakeThen) && Read(p[8], out beforeHour))
             {
-                t.started = started; t.changed = changed; t.from = from; t.last = last; t.before = before;
+                t.used = used; t.awake = awake; t.awakeThen = awakeThen; t.beforeHour = beforeHour;
             }
             return t;
         }
+
+        static bool Read(string s, out DateTime v) { return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out v); }
+        static bool Read(string s, out int v) { return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v); }
+        static bool Read(string s, out double v) { return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v); }
     }
 
     // One message when a charge finishes. Nothing if it was already full.

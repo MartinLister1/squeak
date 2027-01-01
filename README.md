@@ -36,7 +36,7 @@ A small lightning bolt means the cable is plugged in. At 100% it stays green wit
 
 It updates when you plug the cable in or out, and every 30 seconds the rest of the time. If the mouse is asleep it keeps the last number. With more than one Razer mouse, the icon shows the one with least left and the panel lists the rest.
 
-After a day or two it also says roughly how long is left, such as "About 4 days left". It works that out from how you use the mouse, so it gets better with time.
+After a day or two it also says roughly how long is left, such as "About 6 days left, 75 hours of use". Days go by how much you use the mouse. Hours count only the time it is awake. Both get better with time.
 
 It gives one warning when the battery gets to 20%, and one message when a charge finishes. Right click the icon to change either:
 
