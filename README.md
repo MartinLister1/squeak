@@ -104,18 +104,31 @@ Squeak needs the USB receiver or the cable. It does not work over Bluetooth.
 
 ## Install
 
+With winget, open a terminal and run:
+
+```
+winget install MartinLister.Squeak
+```
+
+Then press **Win + R**, type `squeak` and press Enter. New versions can take a few days to reach winget.
+
+Or without winget:
+
 1. Download `Squeak.exe` from the [Releases page](https://github.com/MartinLister1/squeak/releases/latest) and put it somewhere it can stay.
 2. Open it. Windows may warn you, because the file is [not signed yet](CODE_SIGNING.md).
-3. Click the up arrow by the clock and drag the icon onto the taskbar.
-4. Right click the icon and pick **Start at login**.
+
+Either way, do this once it is open:
+
+1. Click the up arrow by the clock and drag the icon onto the taskbar.
+2. Right click the icon and pick **Start at login**.
 
 To hear about new versions, right click the icon and turn on **Check for updates**. It is off unless you turn it on. Squeak then looks on GitHub once a day and tells you once when there is a new version. It never downloads or installs anything itself.
 
-To update, click the version number in the menu to open the releases page. Exit Squeak, then replace the file.
+To update, click the version number in the menu to open the releases page. Exit Squeak, then replace the file. If you used winget, exit Squeak and run `winget upgrade MartinLister.Squeak`.
 
 It needs Windows 10 or 11. You do not need Razer Synapse, and you do not need to install anything else.
 
-To remove it, turn off **Start at login**, pick **Exit**, and delete the file. Its settings are in the registry under `HKEY_CURRENT_USER\Software\Squeak`.
+To remove it, turn off **Start at login**, pick **Exit**, and delete the file, or run `winget uninstall MartinLister.Squeak`. Its settings are in the registry under `HKEY_CURRENT_USER\Software\Squeak`.
 
 ## Privacy
 
