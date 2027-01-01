@@ -77,7 +77,7 @@ namespace Squeak
             back.BackColor = Settings.DarkApps ? Color.FromArgb(0x14, 0x2A, 0x3C) : Color.FromArgb(0xB9, 0xD6, 0xEA);
             back.Show();
 
-            Settings.SetTimeLeftOf("DeathAdder V3 Pro", "0001-01-01T00:00:00|0001-01-01T00:00:00|0|0|9");   // uses 9% a day
+            Settings.SetTimeLeftOf("DeathAdder V3 Pro", "0001-01-01T00:00:00|0001-01-01T00:00:00|0|0|9|0|0|0|1.1");   // uses 9% a day, 1.1% an hour
             Settings.WarnAt = 0;            // no messages over the picture
             Settings.TellWhenFull = false;
             Panel panel = new Panel(true);
