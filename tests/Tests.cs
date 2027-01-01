@@ -52,6 +52,11 @@ namespace Squeak
         }
 
         static List<Reading> ReadAll(params IMousePort[] ports) { return Protocol.ReadAll(new List<IMousePort>(ports), DateTime.Now, 0); }
+        // Awake for some hours, looked at every 30 seconds, losing 1% an hour.
+        static void Use(TimeLeft t, int percent, DateTime start, int hours)
+        {
+            for (int i = 0; i <= hours * 120; i++) t.Add(On(percent - i / 120, start.AddSeconds(30 * i)));
+        }
         static Reading On(int percent, DateTime when) { return new Reading(MouseState.OnBattery, percent, "Mouse", when); }
         static Reading Read(params IMousePort[] ports) { return Protocol.Lowest(ReadAll(ports)); }
         static Reading At(MouseState s, int p) { return new Reading(s, p, null, DateTime.Now); }
@@ -195,6 +200,28 @@ namespace Squeak
             burst.Add(On(100, day)); burst.Add(On(90, day.AddHours(3)));
             Is("a few hours is too short", null, burst.Describe(90));
 
+            // Hours of use. One percent an hour, ten hours awake a day.
+            TimeLeft use = new TimeLeft();
+            Use(use, 100, day, 4);
+            Is("no hours after a small drop", null, use.Describe(96));
+            Use(use, 96, day.AddHours(4), 6);
+            use.Add(new Reading(MouseState.Asleep, 90, "Mouse", day.AddHours(10)));
+            Use(use, 90, day.AddDays(1), 10);
+            Is("days and hours", true, use.Describe(80).EndsWith(" days left, 80 hours of use"));
+            string closed = use.Save();
+            use = TimeLeft.Load(closed);
+            Is("hours survive a restart", TimeLeft.Load(closed).Describe(80), use.Describe(80));
+            use.Add(On(70, day.AddDays(2)));
+            Is("use it did not see does not count", true, use.Describe(80).EndsWith("80 hours of use"));
+            use.Add(new Reading(MouseState.Charging, 75, "Mouse", day.AddDays(3)));
+            Is("hours kept after a charge", true, use.Describe(50).EndsWith("50 hours of use"));
+            Is("few hours", true, use.Describe(7).EndsWith(" 7 hours of use"));
+            Is("one hour", true, use.Describe(1).EndsWith(" 1 hour of use"));
+            TimeLeft quick = new TimeLeft();
+            Use(quick, 100, day, 8);
+            Is("hours can come first", "About 90 hours of use left", quick.Describe(92));
+            Is("reads what 1.3.0 saved", "About 8 days left", TimeLeft.Load("2026-12-01T09:00:00.0000000|2026-12-03T09:00:00.0000000|100|80|0").Describe(80));
+
             FullMessage done = new FullMessage();
             Is("quiet if already full", false, done.ShouldTell(At(MouseState.Full, 100)));
             Is("quiet while charging", false, done.ShouldTell(At(MouseState.Charging, 99)));
@@ -238,7 +265,7 @@ namespace Squeak
                     View v = new View();
                     v.Main = new Reading(s[i], p[i], p[i] < 0 ? null : "DeathAdder V3 Pro", DateTime.Now);
                     v.LastSeen = DateTime.Now;
-                    if (s[i] == MouseState.OnBattery) v.TimeLeft = "About " + (p[i] / 9 + 1) + " days left";
+                    if (s[i] == MouseState.OnBattery) v.TimeLeft = "About " + (p[i] / 9 + 1) + " days left, " + p[i] + " hours of use";
                     if (i == 5) { v.Others.Add(new Reading(MouseState.OnBattery, 64, "Naga Pro", DateTime.Now)); v.Others.Add(new Reading(MouseState.Charging, 80, "Viper V2 Pro", DateTime.Now)); }
                     using (Bitmap b = new Bitmap(540, 2 * Look.PanelHeight(v)))
                     using (Graphics g = Graphics.FromImage(b))
