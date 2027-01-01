@@ -29,12 +29,6 @@ jobs:
             "::error title=winget validate $version ($code)::" + ($out.Trim() -replace "`r?`n", '%0A')
             exit 1
           }
-      - name: Check that it is on winget
-        shell: pwsh
-        run: |
-          $out = winget show --id MartinLister.Squeak --exact --source winget --accept-source-agreements --disable-interactivity 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 0) { "::error title=Not on winget::" + ($out.Trim() -replace "`r?`n", '%0A'); exit 1 }
-          "::notice title=On winget::" + ([regex]::Match($out, 'Version: .*').Value.Trim())
       - name: Install
         shell: pwsh
         run: |
@@ -64,3 +58,11 @@ jobs:
             "::error title=winget uninstall ($code)::" + ($out.Trim() -replace "`r?`n", '%0A')
             exit 1
           }
+      # Only a note, because a new version takes a while to reach winget.
+      - name: See which version winget has
+        shell: pwsh
+        run: |
+          $out = winget show --id MartinLister.Squeak --exact --source winget --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { "::warning title=On winget::Not there yet" }
+          else { "::notice title=On winget::" + ([regex]::Match($out, 'Version: .*').Value.Trim()) }
+          exit 0
