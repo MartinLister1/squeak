@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: MartinLister.Squeak
-PackageVersion: 1.0.0
+PackageVersion: 1.3.0
 MinimumOSVersion: 10.0.17134.0
 InstallerType: portable
 Commands:
@@ -9,7 +9,7 @@ Commands:
 ReleaseDate: 2026-12-31
 Installers:
 - Architecture: neutral
-  InstallerUrl: https://github.com/MartinLister1/squeak/releases/download/v1.0.0/Squeak.exe
-  InstallerSha256: ABA2C30473699C7A6FDB24991D65DAEBE3DDA826F6293D3BC69FAA0E522DFBCA
+  InstallerUrl: https://github.com/MartinLister1/squeak/releases/download/v1.3.0/Squeak.exe
+  InstallerSha256: 8CFFF22AA301BE547E941425178916E2D4A0B76C9D25D6F08EBE1BFCD6A65006
 ManifestType: installer
 ManifestVersion: 1.28.0
